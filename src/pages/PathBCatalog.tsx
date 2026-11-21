@@ -1,4 +1,5 @@
 ﻿import { usePageMeta } from '../hooks/usePageMeta';
+import DepositAmount from '../components/DepositAmount';
 import { PAGE_META } from '../config/pageMeta';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -1234,7 +1235,7 @@ export default function PathBCatalog() {
               )}
             </span>
             <span className="text-sm font-semibold text-ink">
-              Deposit {formatCurrency(totals.dueToday)}
+              Deposit <DepositAmount amount={totals.dueToday} />
               <span className="mx-1.5 text-ink-faint">&bull;</span>
               <BarRentalFee normalPesos={totals.dueBeforeStart} state={basketPromo} />
             </span>

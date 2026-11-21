@@ -11,6 +11,8 @@ import Footer from './components/Footer';
 import Navbar from './components/Navbar';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CatalogProvider } from './context/CatalogContext';
+import { DepositTiersProvider } from './context/DepositTiersContext';
+import { useDepositTiers } from './context/useDepositTiers';
 import { PromoProvider } from './context/PromoContext';
 import { RentalProvider } from './context/RentalContext';
 import { useCatalog } from './context/useCatalog';
@@ -155,8 +157,9 @@ function ScrollToTop() {
  */
 function WebMcpTools() {
   const { kits, gearKinds } = useCatalog();
-  const catalog = useRef<CatalogSnapshot>({ kits, gearKinds });
-  catalog.current = { kits, gearKinds };
+  const { tiers: depositTiers } = useDepositTiers();
+  const catalog = useRef<CatalogSnapshot>({ kits, gearKinds, depositTiers });
+  catalog.current = { kits, gearKinds, depositTiers };
 
   useEffect(() => {
     const modelContext = (navigator as Navigator & { modelContext?: ModelContext }).modelContext;
@@ -200,6 +203,7 @@ function App() {
   return (
     <AuthProvider>
       <CatalogProvider>
+        <DepositTiersProvider>
         <RentalProvider>
           <BrowserRouter>
             <PromoProvider>
@@ -287,6 +291,7 @@ function App() {
             </PromoProvider>
           </BrowserRouter>
         </RentalProvider>
+        </DepositTiersProvider>
       </CatalogProvider>
     </AuthProvider>
   );

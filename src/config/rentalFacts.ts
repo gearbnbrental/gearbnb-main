@@ -5,7 +5,7 @@
  * rule itself.
  */
 import { MY_BOOKINGS_STEPS } from './bookingHelp.ts';
-import { DEPOSIT_TIERS, TOP_TIER_DEPOSIT_CENTAVOS } from '../utils/securityDeposit';
+import { depositTierRows, type DepositTier } from '../utils/securityDeposit';
 import { CONTACT_EMAIL, CONTACT_PHONE_DISPLAY, MESSENGER_URL } from './social';
 
 export const BUSINESS_SUMMARY =
@@ -24,19 +24,13 @@ export const HOW_RENTING_WORKS = [
 export const DEPOSIT_RULE =
   'A package on its own has its own deposit. Build Your Own, and a package whose add-ons bring the rental total (before discounts) into a higher tier, pay by rental total:';
 
-const peso = (centavos: number) => `₱${(centavos / 100).toLocaleString('en-PH')}`;
-
-/** "Rental total below ₱1,000: ₱300 deposit", ... from the one deposit rule. */
-export function depositTierLines(): string[] {
-  let from = 0;
-  const lines = DEPOSIT_TIERS.map((tier) => {
-    const range =
-      from === 0 ? `below ${peso(tier.upToCentavos)}` : `${peso(from)} to ${tier.inclusive ? '' : 'below '}${peso(tier.upToCentavos)}`;
-    from = tier.upToCentavos;
-    return `Rental total ${range}: ${peso(tier.depositCentavos)} deposit`;
-  });
-  lines.push(`Rental total above ${peso(from)}: ${peso(TOP_TIER_DEPOSIT_CENTAVOS)} deposit`);
-  return lines;
+/**
+ * "Rental total below <x>: <y> deposit", ... built from the RMS's current deposit tiers (never typed here). When they
+ * could not be loaded, a line saying where the amounts are shown instead of any figure.
+ */
+export function depositTierLines(tiers: readonly DepositTier[] | null): string[] {
+  if (!tiers) return ['The deposit for each rental total is shown in the cart and at checkout, and confirmed when the booking is created.'];
+  return depositTierRows(tiers).map(({ range, deposit }) => `Rental total ${range}: ${deposit} deposit`);
 }
 
 export const CONTACT_FACTS = [

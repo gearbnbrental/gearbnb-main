@@ -31,7 +31,12 @@ const chair = {
   compatibleAddOns: [],
 } as BookableGearKind;
 
-const snapshot = (): CatalogSnapshot => ({ kits: [kit], gearKinds: [chair] });
+// A made-up deposit ladder (not GearBnB's), as the RMS would send it.
+const depositTiers = [
+  { minTotalCentavos: 0, maxTotalCentavos: 199_999, depositCentavos: 15_500 },
+  { minTotalCentavos: 200_000, maxTotalCentavos: null, depositCentavos: 31_000 },
+];
+const snapshot = (): CatalogSnapshot => ({ kits: [kit], gearKinds: [chair], depositTiers });
 const tool = (name: string, catalog = snapshot) => rentalTools(catalog).find((candidate) => candidate.name === name)!;
 const result = async (name: string, input: Record<string, unknown>, catalog = snapshot) =>
   (await tool(name, catalog).execute(input)).content[0].text;
@@ -57,8 +62,15 @@ describe('WebMCP rental tools', () => {
 
   it('states the deposit tiers and contact details', async () => {
     const policies = await result('get_rental_policies', {});
-    expect(policies).toContain('Rental total above ₱6,000: ₱1,200 deposit');
+    expect(policies).toContain('Rental total below ₱2,000: ₱155 deposit');
+    expect(policies).toContain('Rental total from ₱2,000: ₱310 deposit');
     expect(policies).toContain('+63 976 595 2432');
+  });
+
+  it('lists no deposit amounts while the tiers are not loaded', async () => {
+    const policies = await result('get_rental_policies', {}, () => ({ kits: [kit], gearKinds: [chair], depositTiers: null }));
+    expect(policies).toContain('confirmed when the booking is created');
+    expect(policies).not.toMatch(/Rental total .*deposit/);
   });
 
   it('registers with registerTool and unregisters on cleanup, and does nothing without WebMCP', () => {

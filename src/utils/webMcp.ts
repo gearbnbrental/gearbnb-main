@@ -11,6 +11,7 @@ import { BUSINESS_SUMMARY, CONTACT_FACTS, DEPOSIT_RULE, HOW_RENTING_WORKS, depos
 import { fetchCampsiteDetail, fetchCampsiteList } from '../data/campsites';
 import type { Campsite, CampsiteSummary } from '../types/campsite';
 import type { BookableGearKind, PackageKit } from '../types/gearbnb';
+import type { DepositTier } from './securityDeposit';
 import {
   EMPTY_FILTERS,
   campsiteFacts,
@@ -49,6 +50,8 @@ export interface ModelContext {
 export interface CatalogSnapshot {
   kits: readonly PackageKit[];
   gearKinds: readonly BookableGearKind[];
+  /** The RMS's current deposit tiers, or null while they aren't loaded. */
+  depositTiers?: readonly DepositTier[] | null;
 }
 
 const text = (value: unknown): ToolResult => ({
@@ -162,7 +165,7 @@ export function rentalTools(snapshot: () => CatalogSnapshot): WebMcpTool[] {
             ...HOW_RENTING_WORKS.map((line) => `- ${line}`),
             '',
             DEPOSIT_RULE,
-            ...depositTierLines().map((line) => `- ${line}`),
+            ...depositTierLines(snapshot().depositTiers ?? null).map((line) => `- ${line}`),
             '',
             'Contact:',
             ...CONTACT_FACTS.map((line) => `- ${line}`),

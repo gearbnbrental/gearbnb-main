@@ -1,4 +1,5 @@
 ﻿import { usePageMeta } from '../hooks/usePageMeta';
+import DepositAmount from '../components/DepositAmount';
 import { PAGE_META } from '../config/pageMeta';
 import { useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -662,7 +663,7 @@ function PackageAddOnCard({
   /** What one unit saves once the promo applies (same rule as Build Your Own's gear cards); the
    *  card then shows the normal price crossed off, the discounted price and "✓ You save". */
   promoSaving: { centavos: number; percent: string | null } | null;
-  /** Same "15% off your order once it reaches ₱1,000" note Build Your Own shows on covered gear. */
+  /** Same "<offer> off your order once it reaches <minimum>" note Build Your Own shows on covered gear. */
   promoNote: string | null;
   onQuantityChange: (next: number) => void;
 }) {
@@ -1512,7 +1513,7 @@ export default function PathACatalog() {
               {cartItemCount} item{cartItemCount === 1 ? '' : 's'} selected
             </span>
             <span className="text-sm font-semibold text-ink">
-              Deposit {formatCurrency(totals.dueToday)}
+              Deposit <DepositAmount amount={totals.dueToday} />
               <span className="mx-1.5 text-ink-faint">&bull;</span>
               <BarRentalFee normalPesos={totals.dueBeforeStart} state={basketPromo} />
             </span>

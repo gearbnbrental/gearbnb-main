@@ -8,6 +8,7 @@ import TurndownService from 'turndown';
 import { CAMPSITES_COMING_SOON } from './config/features';
 import { SITE_URL, type PageMeta } from './config/pageMeta';
 import { BUSINESS_SUMMARY, CONTACT_FACTS, DEPOSIT_RULE, HOW_RENTING_WORKS, depositTierLines } from './config/rentalFacts';
+import type { DepositTier } from './utils/securityDeposit';
 
 const bullets = (lines: string[]) => lines.map((line) => `- ${line}`);
 const CONTACT_LINES = bullets(CONTACT_FACTS);
@@ -92,8 +93,11 @@ export function llmsTxt({
   campsites = [],
   provinces = [],
   shop = [],
+  depositTiers = null,
 }: {
   pages: AgentPage[];
+  /** The RMS's deposit tiers at build time, or null when they couldn't be loaded (then no amounts are listed). */
+  depositTiers?: readonly DepositTier[] | null;
   packages: AgentProduct[];
   gear: AgentProduct[];
   /** Every item for sale, one line each (condition and price). */
@@ -126,7 +130,7 @@ export function llmsTxt({
     '',
     DEPOSIT_RULE,
     '',
-    ...bullets(depositTierLines()),
+    ...bullets(depositTierLines(depositTiers)),
     '',
     '## Contact',
     '',

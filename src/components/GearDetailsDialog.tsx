@@ -1,4 +1,5 @@
 ﻿import { useEffect, useMemo, useState } from 'react';
+import { useDepositTierPhrase } from '../context/useDepositTiers';
 import type { BookableAddOn, BookableGearKind } from '../types/gearbnb';
 import { formatCurrency } from '../utils/format';
 import { useBasketPromo } from '../hooks/useBasketPromo';
@@ -37,7 +38,7 @@ function XMarkIcon({ className }: { className?: string }) {
  * does NOT restate what "Included Free" already shows visibly just below — an FAQ entry earns its
  * place by adding something the rest of the popup doesn't already say.
  */
-function buildFaqEntries(kind: BookableGearKind): FaqEntry[] {
+function buildFaqEntries(kind: BookableGearKind, depositTierPhrase: string): FaqEntry[] {
   const entries: FaqEntry[] = [];
   const capacity = sizeCapacityToShow(kind);
   const tentFaq = gearSpecificFaq(kind);
@@ -54,7 +55,8 @@ function buildFaqEntries(kind: BookableGearKind): FaqEntry[] {
   entries.push({
     question: 'When do I pay the security deposit?',
     answer:
-      'Right after you check out, separate from the rental fee. It depends on your rental total: ₱300 below ₱1,000, ₱500 up to ₱4,000, ₱900 from ₱4,000 to ₱6,000, and ₱1,200 above ₱6,000. Pay it within 24 hours of checking out or the booking is cancelled and the gear released. It is fully refundable.',
+      // The amounts come from the RMS's current tiers (see DepositTierText), never typed here.
+      `Right after you check out, separate from the rental fee. It depends on your rental total: ${depositTierPhrase}. Pay it within 24 hours of checking out or the booking is cancelled and the gear released. It is fully refundable.`,
   });
   return entries;
 }
@@ -124,7 +126,8 @@ export default function GearDetailsDialog({
   // splitBestForLine's own doc comment) takes that spot instead. `rest` (not the raw description)
   // is what actually renders below, so that first line is never shown twice.
   const { lead, bestFor, rest: descriptionBody } = splitBestForLine(kind.description ?? '');
-  const faqEntries = buildFaqEntries(kind);
+  const depositTierPhrase = useDepositTierPhrase();
+  const faqEntries = buildFaqEntries(kind, depositTierPhrase);
   const { gearKinds } = useCatalog();
   // An FAQ answer's own product link (e.g. a tent's "which bed fits") opens that product's read-only
   // view in place of this one, with "Back" returning here, same pattern as a package's items.

@@ -213,7 +213,7 @@ async function renderSite(root: string) {
     const catalog = await prerender.fetchPrerenderCatalog()
     for (const warning of catalog.warnings as string[]) console.warn(`prerender-route-meta: ${warning}`)
     console.log(
-      `prerender-route-meta: catalog at build time: ${catalog.kits.length} packages, ${catalog.gearKinds.length} gear kinds, ${catalog.campsites.length} campsites`,
+      `prerender-route-meta: catalog at build time: ${catalog.kits.length} packages, ${catalog.gearKinds.length} gear kinds, ${catalog.campsites.length} campsites, ${catalog.depositTiers ? `${catalog.depositTiers.length} deposit tiers` : 'no deposit tiers'}`,
     )
 
     const products: ProductPage[] = prerender.productPages(catalog)
@@ -270,6 +270,7 @@ async function renderSite(root: string) {
       packages: agentProducts('/catalog/camping-packages'),
       gear: agentProducts('/catalog/build-your-own'),
       shop: agentProducts('/catalog/camping-gear-sale'),
+      depositTiers: catalog.depositTiers,
       campsites: campsitePages
         .filter((page) => !page.path.startsWith('/campsites/province/'))
         .map((page) => ({ ...agentPage(page.path, page.meta), name: page.name, summary: page.summary })),

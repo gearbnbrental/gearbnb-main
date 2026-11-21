@@ -27,7 +27,8 @@ import { expandGearKinds } from '../utils/gearVariants';
 import { reconcileGearLine } from '../utils/gearReconcile';
 import { dropStaleTripDates } from '../utils/duration';
 import { isSlotFilled } from '../utils/savedDocuments';
-import { requiredDeposit, type DepositReason } from '../utils/securityDeposit';
+import { requiredDeposit, type DepositReason, type DepositTier } from '../utils/securityDeposit';
+import { useDepositTiers } from './useDepositTiers';
 import { useCatalog } from './useCatalog';
 import { useAuth } from './AuthContext';
 import { trackAddToCart } from '../utils/metaTracking';
@@ -1204,12 +1205,12 @@ export function calculateDueToday(cart: CartState): number {
 }
 
 export interface SecurityDepositEstimate {
-  /** Pesos. */
-  amount: number;
+  /** Pesos, or null when it depends on the deposit tiers and they are not loaded (never a made-up amount). */
+  amount: number | null;
   /** PACKAGE: the package's own deposit. TIER: the tier for the rental total. null: nothing to price. */
   reason: DepositReason | null;
   /** The package's own deposit (pesos) when a package is selected, so the tier can be explained
-   *  against it ("instead of the kit's ₱500"); null for Build Your Own. */
+   *  against it ("instead of the package's own deposit"); null for Build Your Own. */
   packageAmount: number | null;
 }
 
@@ -1219,21 +1220,21 @@ export interface SecurityDepositEstimate {
  * pays its own deposit, or the tier when its extra gear pushes the total into a higher one.
  * `rentalBeforePromo` is the rental fee in pesos before any promo (calculateDueBeforeStartByEntryDates).
  */
-export function calculateSecurityDeposit(cart: CartState, rentalBeforePromo: number): SecurityDepositEstimate {
+export function calculateSecurityDeposit(
+  cart: CartState,
+  rentalBeforePromo: number,
+  tiers: readonly DepositTier[] | null,
+): SecurityDepositEstimate {
   const rentalBeforePromoCentavos = Math.round(rentalBeforePromo * 100);
   if (cart.selectedKits.length > 0) {
     const packageAmount = cart.selectedKits.reduce((sum, kit) => sum + kit.depositAmount, 0);
     const hasExtras = cart.selectedKits.some((kit) => (cart.packageAddOns[kit.id] ?? []).length > 0);
-    const { depositCentavos, reason } = requiredDeposit({
-      packageDepositCentavos: Math.round(packageAmount * 100),
-      hasExtras,
-      rentalBeforePromoCentavos,
-    });
-    return { amount: depositCentavos / 100, reason, packageAmount };
+    const deposit = requiredDeposit({ packageDepositCentavos: Math.round(packageAmount * 100), hasExtras, rentalBeforePromoCentavos }, tiers);
+    return { amount: deposit ? deposit.depositCentavos / 100 : null, reason: deposit?.reason ?? 'TIER', packageAmount };
   }
   if (cart.byoGears.length > 0) {
-    const { depositCentavos, reason } = requiredDeposit({ packageDepositCentavos: null, hasExtras: false, rentalBeforePromoCentavos });
-    return { amount: depositCentavos / 100, reason, packageAmount: null };
+    const deposit = requiredDeposit({ packageDepositCentavos: null, hasExtras: false, rentalBeforePromoCentavos }, tiers);
+    return { amount: deposit ? deposit.depositCentavos / 100 : null, reason: 'TIER', packageAmount: null };
   }
   // Legacy individual items (blocked at checkout) keep their own per-item deposits.
   return { amount: calculateDueToday(cart), reason: null, packageAmount: null };
@@ -1469,8 +1470,8 @@ export function isVerificationComplete(docs: VerificationDocs, isByoBooking: boo
 
 interface RentalTotals {
   rentalDurationDays: number;
-  /** The security deposit, in pesos (see calculateSecurityDeposit). */
-  dueToday: number;
+  /** The security deposit, in pesos, or null while it can't be worked out (see calculateSecurityDeposit). */
+  dueToday: number | null;
   /** Why the deposit is that amount, for the one-line explanation under it. */
   deposit: SecurityDepositEstimate;
   dueBeforeStart: number;
@@ -1524,6 +1525,7 @@ const RentalContext = createContext<RentalContextValue | undefined>(undefined);
 export function RentalProvider({ children }: { children: ReactNode }) {
   const { kits, items, ready, gearKinds, gearCatalogState } = useCatalog();
   const { user, loading: authLoading } = useAuth();
+  const depositTiers = useDepositTiers();
   // Starts from the guest cart unconditionally — auth hasn't resolved yet on first render, and
   // this matches exactly what already worked before per-account carts existed, so a pure guest
   // session (or the moment before login state is known) never regresses.
@@ -1597,7 +1599,7 @@ export function RentalProvider({ children }: { children: ReactNode }) {
       const selectedCart = filterCartToSelection(cart);
       const { dates } = selectionDates(cart);
       const dueBeforeStart = calculateDueBeforeStartByEntryDates(selectedCart);
-      const deposit = calculateSecurityDeposit(selectedCart, dueBeforeStart);
+      const deposit = calculateSecurityDeposit(selectedCart, dueBeforeStart, depositTiers.tiers);
       return {
         rentalDurationDays: dates ? calculateRentalDurationDays({ ...cart.tripDetails, ...dates }) : 0,
         dueToday: deposit.amount,
@@ -1605,7 +1607,7 @@ export function RentalProvider({ children }: { children: ReactNode }) {
         dueBeforeStart,
       };
     },
-    [cart],
+    [cart, depositTiers.tiers],
   );
 
   const value = useMemo<RentalContextValue>(

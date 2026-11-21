@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { DepositTier } from '../utils/securityDeposit';
 import {
   byoGearKey,
   byoLineKeyOf,
@@ -276,26 +277,40 @@ describe('calculateSecurityDeposit', () => {
     compatibleAddOns: [],
   };
 
+  // A made-up ladder (not GearBnB's), as the RMS would send it.
+  const ladder: DepositTier[] = [
+    { minTotalCentavos: 0, maxTotalCentavos: 149_999, depositCentavos: 21_000 },
+    { minTotalCentavos: 150_000, maxTotalCentavos: 450_000, depositCentavos: 42_000 },
+    { minTotalCentavos: 450_001, maxTotalCentavos: null, depositCentavos: 63_000 },
+  ];
+
   it('Build Your Own pays the tier for its rental total', () => {
     const cart = makeCart({ byoGears: [gear] });
-    expect(calculateSecurityDeposit(cart, 999)).toEqual({ amount: 300, reason: 'TIER', packageAmount: null });
-    expect(calculateSecurityDeposit(cart, 4000)).toEqual({ amount: 900, reason: 'TIER', packageAmount: null });
-    expect(calculateSecurityDeposit(cart, 6001)).toEqual({ amount: 1200, reason: 'TIER', packageAmount: null });
+    expect(calculateSecurityDeposit(cart, 1499.99, ladder)).toEqual({ amount: 210, reason: 'TIER', packageAmount: null });
+    expect(calculateSecurityDeposit(cart, 4500, ladder)).toEqual({ amount: 420, reason: 'TIER', packageAmount: null });
+    expect(calculateSecurityDeposit(cart, 4500.01, ladder)).toEqual({ amount: 630, reason: 'TIER', packageAmount: null });
   });
 
-  it('a package on its own keeps its own deposit', () => {
-    const cart = makeCart({ selectedKits: [makeKit({ depositAmount: 900 })] });
-    expect(calculateSecurityDeposit(cart, 6100)).toEqual({ amount: 900, reason: 'PACKAGE', packageAmount: 900 });
+  it('Build Your Own has no deposit amount while the tiers are not loaded', () => {
+    expect(calculateSecurityDeposit(makeCart({ byoGears: [gear] }), 4500, null)).toEqual({ amount: null, reason: 'TIER', packageAmount: null });
   });
 
-  it('a package whose extra gear pushes the total over a tier pays the tier', () => {
-    const kit = makeKit({ depositAmount: 500 });
+  it('a package on its own keeps its own deposit, with or without the tiers', () => {
+    const cart = makeCart({ selectedKits: [makeKit({ depositAmount: 340 })] });
+    expect(calculateSecurityDeposit(cart, 6100, ladder)).toEqual({ amount: 340, reason: 'PACKAGE', packageAmount: 340 });
+    expect(calculateSecurityDeposit(cart, 6100, null)).toEqual({ amount: 340, reason: 'PACKAGE', packageAmount: 340 });
+  });
+
+  it('a package whose extra gear pushes the total over its own deposit pays the tier', () => {
+    const kit = makeKit({ depositAmount: 340 });
     const cart = makeCart({ selectedKits: [kit], packageAddOns: { [kit.id]: [gear] } });
-    expect(calculateSecurityDeposit(cart, 7000)).toEqual({ amount: 1200, reason: 'TIER', packageAmount: 500 });
+    expect(calculateSecurityDeposit(cart, 7000, ladder)).toEqual({ amount: 630, reason: 'TIER', packageAmount: 340 });
+    expect(calculateSecurityDeposit(cart, 1000, ladder)).toEqual({ amount: 340, reason: 'PACKAGE', packageAmount: 340 });
+    expect(calculateSecurityDeposit(cart, 7000, null).amount).toBeNull();
   });
 
   it('is 0 with nothing selected', () => {
-    expect(calculateSecurityDeposit(makeCart(), 0).amount).toBe(0);
+    expect(calculateSecurityDeposit(makeCart(), 0, ladder).amount).toBe(0);
   });
 });
 

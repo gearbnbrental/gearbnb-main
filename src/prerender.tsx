@@ -10,6 +10,8 @@
  * promo, sign-in state), so there is no hydration step that could mismatch.
  */
 import type { ComponentType, ReactNode } from 'react';
+import { DepositTiersContext } from './context/depositTiersState';
+import { parseDepositTiers, type DepositTier } from './utils/securityDeposit';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -43,7 +45,7 @@ import { cleanGearName } from './utils/gearName';
 import { sizeCapacityToShow, withDefaultVariant } from './utils/gearVariants';
 import type { BookableGearKind, IndividualItem, PackageKit } from './types/gearbnb';
 import { orderPackageKits } from './utils/gearOrder';
-import { fetchPackageCatalogFromRms, fetchShopFromRms } from './utils/rmsApi';
+import { fetchDepositTiersFromRms, fetchPackageCatalogFromRms, fetchShopFromRms } from './utils/rmsApi';
 import { ShopDataContext } from './context/ShopData';
 import ShopItemDialog from './components/shop/ShopItemDialog';
 import { shopItemPageMeta, shopItemSummary, shopListJsonLd } from './config/shopMeta';
@@ -105,6 +107,9 @@ export interface PrerenderCatalog {
   /** Every item for sale in the shop, exactly as GET /api/customer/shop lists it; null when it
    *  couldn't be loaded (the shop page is then built in its loading state, never "nothing for sale"). */
   shopItems: ShopItem[] | null;
+  /** The RMS's deposit tiers at build time (GET /api/customer/catalog/deposit-tiers); null when they couldn't be
+   *  loaded, in which case pages and llms.txt describe the deposit without any amounts. */
+  depositTiers: DepositTier[] | null;
   /** Why a part of the catalog is missing, for the build log. */
   warnings: string[];
 }
@@ -158,7 +163,15 @@ export async function fetchPrerenderCatalog(): Promise<PrerenderCatalog> {
     warnings.push(`shop unavailable, item pages left out (${String(error)})`);
   }
 
-  return { kits, items, gearKinds, campsites, shopItems, warnings };
+  let depositTiers: DepositTier[] | null = null;
+  try {
+    depositTiers = parseDepositTiers(await withTimeout(fetchDepositTiersFromRms(), 'deposit tiers'));
+    if (!depositTiers) warnings.push('deposit tiers: the RMS sent an invalid ladder, pages describe the deposit without amounts');
+  } catch (error) {
+    warnings.push(`deposit tiers unavailable, pages describe the deposit without amounts (${String(error)})`);
+  }
+
+  return { kits, items, gearKinds, campsites, shopItems, depositTiers, warnings };
 }
 
 /** Every published campsite with its full details, a few requests at a time. A campsite that
@@ -216,7 +229,11 @@ function Providers({ catalog, children }: { catalog: PrerenderCatalog; children:
           value={{ list: catalog.campsites, details: Object.fromEntries(catalog.campsites.map((campsite) => [campsite.slug, campsite])) }}
         >
           <ShopDataContext.Provider value={catalog.shopItems}>
-            <RentalProvider>{children}</RentalProvider>
+            <DepositTiersContext.Provider
+              value={catalog.depositTiers ? { status: 'ready', tiers: catalog.depositTiers } : { status: 'unavailable', tiers: null }}
+            >
+              <RentalProvider>{children}</RentalProvider>
+            </DepositTiersContext.Provider>
           </ShopDataContext.Provider>
         </CampsiteDataContext.Provider>
       </CatalogContext.Provider>

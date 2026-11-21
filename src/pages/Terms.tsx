@@ -5,20 +5,14 @@ import { useCatalog } from '../context/useCatalog';
 import { PAGE_META } from '../config/pageMeta';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { formatCurrency } from '../utils/format';
+import { useDepositTiers } from '../context/useDepositTiers';
+import { DEPOSIT_CONFIRMED_AT_BOOKING, depositTierRows } from '../utils/securityDeposit';
 
 interface TermsSection {
   id: string;
   title: string;
   bullets: string[];
 }
-
-/** The deposit tiers (utils/securityDeposit.ts), in words. */
-const DEPOSIT_TIER_ROWS: [string, string][] = [
-  ['Below ₱1,000', '₱300'],
-  ['₱1,000 to below ₱4,000', '₱500'],
-  ['₱4,000 to ₱6,000', '₱900'],
-  ['Above ₱6,000', '₱1,200'],
-];
 
 const GENERAL_TERMS: TermsSection[] = [
   {
@@ -113,6 +107,7 @@ const GENERAL_TERMS: TermsSection[] = [
 export default function Terms() {
   usePageMeta(PAGE_META.rentalTerms.title, PAGE_META.rentalTerms.description);
   const location = useLocation();
+  const depositTiers = useDepositTiers();
   // The real, authoritative package list and deposit amounts — same shared catalog source
   // PathACatalog's own package grid already reads (CatalogContext's `kits`, live Supabase/RMS
   // data once it resolves, an instant mock placeholder only until it does — see CatalogContext's
@@ -203,12 +198,27 @@ export default function Terms() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line-soft">
-              {DEPOSIT_TIER_ROWS.map(([range, amount]) => (
-                <tr key={range}>
-                  <td className="px-4 py-3 text-ink">{range}</td>
-                  <td className="px-4 py-3 text-right font-medium text-ink">{amount}</td>
+              {/* The RMS's current tiers (never typed here); see utils/securityDeposit.ts. */}
+              {depositTiers.tiers ? (
+                depositTierRows(depositTiers.tiers).map(({ range, deposit }) => (
+                  <tr key={range}>
+                    <td className="px-4 py-3 text-ink">{range.charAt(0).toUpperCase() + range.slice(1)}</td>
+                    <td className="px-4 py-3 text-right font-medium text-ink">{deposit}</td>
+                  </tr>
+                ))
+              ) : depositTiers.status === 'loading' ? (
+                <tr>
+                  <td colSpan={2} className="px-4 py-3">
+                    <span role="status" aria-label="Loading the deposit tiers" className="block h-4 w-2/3 animate-pulse rounded bg-surface-strong" />
+                  </td>
                 </tr>
-              ))}
+              ) : (
+                <tr>
+                  <td colSpan={2} className="px-4 py-3 text-ink-muted">
+                    The deposit for your rental total is shown in your cart and at checkout. {DEPOSIT_CONFIRMED_AT_BOOKING}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

@@ -44,7 +44,8 @@ import { formatCentavos, type BasketPromoState } from '../../utils/promo';
 import { decideCheckoutSaving } from '../../utils/promoDisplay';
 import { PromoRentalFeeRows } from '../promo/PromoTotals';
 import CheckoutSavingLine from '../promo/CheckoutSavingLine';
-import { depositExplanation } from '../../utils/securityDeposit';
+import { DEPOSIT_CONFIRMED_AT_BOOKING, depositExplanation } from '../../utils/securityDeposit';
+import { useDepositTiers } from '../../context/useDepositTiers';
 
 /**
  * `crypto.randomUUID()` is restricted to secure contexts (HTTPS, or localhost) by every major
@@ -71,14 +72,17 @@ interface SummaryCardProps {
   variant: 'primary' | 'secondary';
   eyebrow: string;
   title: string;
-  amount: number;
+  /** null while it can't be worked out yet (see `pending`). */
+  amount: number | null;
+  /** What a null amount means: still loading, or only known once the booking is submitted. */
+  pending?: 'loading' | 'at-booking';
   description: string;
   /** Keep centavos ("₱1,062.50") instead of rounding to whole pesos — only for an amount a
    *  percent discount made non-whole. Off by default, so the card reads exactly as before. */
   exactCentavos?: boolean;
 }
 
-function SummaryCard({ variant, eyebrow, title, amount, description, exactCentavos = false }: SummaryCardProps) {
+function SummaryCard({ variant, eyebrow, title, amount, description, exactCentavos = false, pending = 'loading' }: SummaryCardProps) {
   const isPrimary = variant === 'primary';
 
   return (
@@ -101,9 +105,16 @@ function SummaryCard({ variant, eyebrow, title, amount, description, exactCentav
       <span className={isPrimary ? 'text-sm font-medium text-white' : 'text-sm font-medium text-ink-muted'}>
         {title}
       </span>
-      <span className="text-3xl font-bold tracking-tight">
-        {exactCentavos ? formatCentavos(Math.round(amount * 100)) : formatCurrency(amount)}
-      </span>
+      {amount !== null ? (
+        <span className="text-3xl font-bold tracking-tight">
+          {exactCentavos ? formatCentavos(Math.round(amount * 100)) : formatCurrency(amount)}
+        </span>
+      ) : pending === 'loading' ? (
+        // Not known yet (the deposit tiers are still loading): a placeholder, never a made-up amount.
+        <span role="status" aria-label="Loading the amount" className="h-9 w-28 animate-pulse rounded-lg bg-white/25" />
+      ) : (
+        <span className="text-2xl font-bold tracking-tight">To be confirmed</span>
+      )}
       <p className={isPrimary ? 'text-xs text-white' : 'text-xs text-ink-muted'}>{description}</p>
     </div>
   );
@@ -328,17 +339,26 @@ export default function PaymentBreakdown({ onSubmit }: PaymentBreakdownProps) {
         : { kind: 'hidden' };
   const rentalFeeDue = Math.max(0, Math.round(totals.dueBeforeStart * 100) - displayedDiscountCentavos) / 100;
 
-  // The security deposit (utils/securityDeposit.ts): the RMS's own figure when its quote has one,
-  // otherwise the site's estimate from the same rule. The RMS sets the real amount at booking.
+  // The security deposit: the RMS's own figure for this basket when its quote has one (that's what it will charge),
+  // otherwise the site's estimate from the RMS's deposit tiers (utils/securityDeposit.ts). Null while the tiers aren't
+  // loaded: then nothing is made up, and if they can't be loaded the deposit is confirmed when the booking is created.
+  const depositTiers = useDepositTiers();
   const quotedDeposit =
     promoQuote.status === 'success' && promoQuote.quote.depositCentavos !== undefined ? promoQuote.quote : null;
-  const depositPesos = quotedDeposit ? (quotedDeposit.depositCentavos ?? 0) / 100 : totals.dueToday;
-  const depositNote = depositExplanation({
-    depositCentavos: Math.round(depositPesos * 100),
-    reason: quotedDeposit?.depositReason ?? totals.deposit.reason,
-    packageDepositCentavos: totals.deposit.packageAmount === null ? null : Math.round(totals.deposit.packageAmount * 100),
-    rentalBeforePromoCentavos: Math.round(totals.dueBeforeStart * 100),
-  });
+  const depositPesos: number | null = quotedDeposit ? (quotedDeposit.depositCentavos ?? 0) / 100 : totals.dueToday;
+  const depositPending: 'loading' | 'at-booking' = depositTiers.status === 'unavailable' ? 'at-booking' : 'loading';
+  const depositNote =
+    depositPesos === null
+      ? depositPending === 'at-booking'
+        ? DEPOSIT_CONFIRMED_AT_BOOKING
+        : null
+      : depositExplanation({
+          depositCentavos: Math.round(depositPesos * 100),
+          reason: quotedDeposit?.depositReason ?? totals.deposit.reason,
+          packageDepositCentavos: totals.deposit.packageAmount === null ? null : Math.round(totals.deposit.packageAmount * 100),
+          rentalBeforePromoCentavos: Math.round(totals.dueBeforeStart * 100),
+          tiers: depositTiers.tiers,
+        });
 
   const [checkoutAvailability, setCheckoutAvailability] = useState<CheckoutAvailabilityState>({ status: 'idle' });
 
@@ -556,7 +576,9 @@ export default function PaymentBreakdown({ onSubmit }: PaymentBreakdownProps) {
           estimatedRentalFeeCentavos: Math.round(
             (getKitPrice(selectedKits[0], tripDetails) + calculatePackageAddOnsFee(selectedCart)) * 100,
           ),
-          estimatedDepositCentavos: Math.round(depositPesos * 100),
+          // Required by the RMS booking schema. Advisory only: the RMS recomputes the deposit and only flags a
+          // difference for staff, so 0 when the site couldn't work it out (tiers unavailable, no quote).
+          estimatedDepositCentavos: depositPesos === null ? 0 : Math.round(depositPesos * 100),
           estimatedDiscountCentavos: displayedDiscountCentavos,
         }
       : {
@@ -583,7 +605,9 @@ export default function PaymentBreakdown({ onSubmit }: PaymentBreakdownProps) {
           estimatedRentalFeeCentavos: Math.round(
             (calculateByoGearsFee(selectedCart) + calculateByoAddOnsFee(selectedCart)) * 100,
           ),
-          estimatedDepositCentavos: Math.round(depositPesos * 100),
+          // Required by the RMS booking schema. Advisory only: the RMS recomputes the deposit and only flags a
+          // difference for staff, so 0 when the site couldn't work it out (tiers unavailable, no quote).
+          estimatedDepositCentavos: depositPesos === null ? 0 : Math.round(depositPesos * 100),
           estimatedDiscountCentavos: displayedDiscountCentavos,
         };
 
@@ -690,6 +714,7 @@ export default function PaymentBreakdown({ onSubmit }: PaymentBreakdownProps) {
           eyebrow="Due Today"
           title="Security Deposit"
           amount={depositPesos}
+          pending={depositPending}
           description={`${depositNote ? `${depositNote} ` : ''}Refundable. Pay within 24 hours of checking out to reserve your gear.`}
         />
         <SummaryCard
@@ -833,7 +858,9 @@ export default function PaymentBreakdown({ onSubmit }: PaymentBreakdownProps) {
             <div className="mt-2 flex flex-col gap-2 border-t border-line pt-3 text-sm">
               <div className="flex items-center justify-between">
                 <span className="font-medium text-ink-muted">Security Deposit</span>
-                <span className="font-semibold text-ink">{formatCurrency(depositPesos)}</span>
+                <span className="font-semibold text-ink">
+                  {depositPesos !== null ? formatCurrency(depositPesos) : depositPending === 'at-booking' ? 'Confirmed at booking' : 'Loading…'}
+                </span>
               </div>
               <PromoRentalFeeRows normalPesos={totals.dueBeforeStart} state={checkoutPromoState} />
             </div>

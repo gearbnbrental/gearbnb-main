@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import DepositTierText from '../components/DepositTierText';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { PAGE_META } from '../config/pageMeta';
 import LegalLayout, {
@@ -154,7 +155,7 @@ const SECTIONS: LegalSection[] = [
     title: 'Security deposit and refunds',
     body: (
       <LegalList>
-        <li>The deposit depends on your rental total for gear and add-ons, before any discount: ₱300 below ₱1,000; ₱500 from ₱1,000 to below ₱4,000; ₱900 from ₱4,000 to ₱6,000; ₱1,200 above ₱6,000.</li>
+        <li>The deposit depends on your rental total for gear and add-ons, before any discount: <DepositTierText />.</li>
         <li>A package on its own has its own fixed deposit. If add-ons bring a package rental into a higher deposit tier, the higher amount applies.</li>
         <li>We show the deposit amount, and why, before you send your request.</li>
         <li>We refund the deposit in full when you return all gear on time and in the same condition as at handover, apart from normal wear.</li>

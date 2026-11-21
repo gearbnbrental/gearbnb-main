@@ -887,6 +887,15 @@ export function fetchGearCatalogFromRms() {
   return withReadRetry(() => rmsFetch<{ kinds: RmsCatalogGearKind[] }>('/api/customer/catalog/gear', { requireAuth: false }));
 }
 
+/**
+ * The Build Your Own security deposit ladder, GET /api/customer/catalog/deposit-tiers: public and read-only like the
+ * rest of the customer catalog. The RMS stores the tiers and prices every booking from them, so this is the only place
+ * the site learns them. The raw response is returned; parseDepositTiers (utils/securityDeposit.ts) validates it.
+ */
+export function fetchDepositTiersFromRms(signal?: AbortSignal) {
+  return withReadRetry(() => rmsFetch<unknown>('/api/customer/catalog/deposit-tiers', { requireAuth: false, signal }));
+}
+
 /** Matches the RMS's CustomerCatalogPackageComponent exactly (src/server/catalog/service.ts) — one
  * required kind within a package (e.g. "1 TENT"). `name`/`availableCount` are resolved from live
  * InventoryItem data by the same category/brand/model key as everything else in that file; `name`

@@ -1,4 +1,5 @@
 ﻿import { useEffect, useRef, useState } from 'react';
+import DepositAmount from '../components/DepositAmount';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { GearPlaceholderIcon } from '../components/icons';
 import { useAuth } from '../context/AuthContext';
@@ -643,7 +644,7 @@ export default function Cart() {
             </span>
             {hasCheckedForCheckout ? (
               <span className="text-sm font-semibold text-ink">
-                Deposit {formatCurrency(totals.dueToday)}
+                Deposit <DepositAmount amount={totals.dueToday} />
                 <span className="mx-1.5 text-ink-faint">&bull;</span>
                 <BarRentalFee normalPesos={totals.dueBeforeStart} state={basketPromo} />
               </span>
