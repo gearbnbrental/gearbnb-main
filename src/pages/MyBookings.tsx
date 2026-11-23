@@ -24,6 +24,7 @@ import {
   type RmsAdditionalCharge,
   type RmsDamageReport,
   type RmsMyBooking,
+  type RmsMyBookingKit,
   type RmsRentalFee,
   type RmsReturnSettlement,
   type RmsVerificationDocumentKind,
@@ -39,6 +40,7 @@ import { formatDeadline } from '../utils/clockTime';
 import DepositCountdown from '../components/checkout/DepositCountdown';
 import { MESSENGER_URL } from '../config/social';
 import { cleanGearName } from '../utils/gearName';
+import { nameWithPlusKit } from '../utils/packageKits';
 
 const RENTAL_FEE_STATUS_LABELS: Record<string, string> = {
   PENDING: 'Pending',
@@ -856,8 +858,18 @@ function RentalLineItems({ booking }: { booking: RmsMyBooking }) {
   // the optional extras added on top of a package. Labelled accordingly rather than always calling
   // them "Build Your Own Gear", which would misdescribe a package booking's add-ons.
   const isPackageBooking = booking.packages.length > 0;
-  const groups: { label: string; items: { name: string; quantity: number }[]; additional: boolean }[] = [
+  // The package's kits (prices already inside the booking's rental fee and amount due, so shown, never added again):
+  // a Plus kit sits under the package as its upgrade, Aesthetic kits are add-on lines.
+  const kits = booking.kits ?? [];
+  const kitLine = (kit: RmsMyBookingKit) => ({
+    name: kit.name,
+    quantity: kit.quantity,
+    priceCentavos: kit.priceCentavos * Math.max(1, kit.quantity),
+  });
+  const groups: { label: string; items: { name: string; quantity: number; priceCentavos?: number }[]; additional: boolean }[] = [
     { label: 'Package', items: booking.packages, additional: false },
+    { label: 'Plus upgrade', items: kits.filter((kit) => kit.type === 'PLUS').map(kitLine), additional: false },
+    { label: 'Kits', items: kits.filter((kit) => kit.type === 'AESTHETIC').map(kitLine), additional: true },
     {
       label: isPackageBooking ? 'Optional Add-ons' : 'Build Your Own Gear',
       items: booking.gears,
@@ -889,6 +901,7 @@ function RentalLineItems({ booking }: { booking: RmsMyBooking }) {
                 {group.additional && <span aria-hidden="true">+ </span>}
                 {item.quantity > 1 ? `${item.quantity}× ` : ''}
                 {cleanGearName(item.name, { keepColor: true })}
+                {item.priceCentavos !== undefined && <span className="text-ink-faint"> · {formatCentavos(item.priceCentavos)}</span>}
               </li>
             ))}
           </ul>
@@ -1525,7 +1538,11 @@ function BookingCard({
                 <div className="min-w-0">
                   <p className="text-xs text-ink-faint">Rental Kit</p>
                   <p className="break-words text-sm font-medium text-ink">
-                    {booking.packages.length === 0 ? 'Build Your Own' : (booking.packages[0]?.name ?? 'Package')}
+                    {booking.packages.length === 0
+                      ? 'Build Your Own'
+                      : booking.packages[0]
+                        ? nameWithPlusKit(booking.packages[0].name, booking.kits?.find((kit) => kit.type === 'PLUS')?.name ?? null)
+                        : 'Package'}
                   </p>
                 </div>
                 <div className="min-w-0">

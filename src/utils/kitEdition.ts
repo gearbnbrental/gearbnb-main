@@ -21,6 +21,8 @@ export function kitForEdition(kit: PackageKit, edition: KitEdition, isOutOfStock
     description: edition.description,
     ...(edition.components ? { components: edition.components } : {}),
     ...(edition.images ? { images: edition.images } : {}),
+    // The edition's own kits (each edition is its own RMS package); never the first edition's.
+    upgradeKits: edition.upgradeKits,
     editions: undefined,
   };
 }

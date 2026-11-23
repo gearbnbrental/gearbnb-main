@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { decidePackageCheck, type PackageDateStock } from './packageDateStock';
 
-const ready = (entries: [string, boolean][]): PackageDateStock => ({ status: 'ready', canSelect: new Map(entries) });
+const ready = (entries: [string, boolean][]): PackageDateStock => ({ status: 'ready', canSelect: new Map(entries), kitCanSelect: new Map() });
 
 describe('decidePackageCheck', () => {
   it('shows available without a request only when the batch says available', () => {

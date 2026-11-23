@@ -1,4 +1,5 @@
 ﻿import { useEffect, useRef, useState } from 'react';
+import { checkoutKitCodes, chosenKitsPrice, chosenUpgradeKits, getUpgradeKitPrice, packageDisplayName } from '../../utils/packageKits';
 import { MY_BOOKINGS_STEPS } from '../../config/bookingHelp';
 import { useLocation, useNavigate } from 'react-router-dom';
 import ConfirmDialog from '../ConfirmDialog';
@@ -277,6 +278,10 @@ export default function PaymentBreakdown({ onSubmit }: PaymentBreakdownProps) {
         ),
       );
   const checkoutPackageCode = hasPackage ? selectedKits[0]?.packageNumber : undefined;
+  // The package's picked kits (kitNumbers): sent with every package request (availability, promo quote, booking), never
+  // with Build Your Own (the RMS refuses kits there). Undefined when none, so the requests stay as they were.
+  const bookingKitCodes = hasPackage ? checkoutKitCodes(selectedCart) : [];
+  const kitCodesField = bookingKitCodes.length > 0 ? { kitCodes: bookingKitCodes } : {};
 
   // Request object for the shared useAvailabilityCheck hook — null (nothing to check) whenever
   // there's no selection or no dates yet, mirroring this section's previous early-return exactly.
@@ -293,6 +298,7 @@ export default function PaymentBreakdown({ onSubmit }: PaymentBreakdownProps) {
             pickupAt,
             returnAt,
             packageCode: checkoutPackageCode,
+            ...kitCodesField,
             bookingGears: checkoutBookingGears.length > 0 ? checkoutBookingGears : undefined,
             addOns: checkoutAddOns.length > 0 ? checkoutAddOns : undefined,
           };
@@ -486,6 +492,7 @@ export default function PaymentBreakdown({ onSubmit }: PaymentBreakdownProps) {
         pickupAt,
         returnAt,
         packageCode: checkoutPackageCode,
+        ...kitCodesField,
         bookingGears: checkoutBookingGears.length > 0 ? checkoutBookingGears : undefined,
         addOns: checkoutAddOns.length > 0 ? checkoutAddOns : undefined,
       });
@@ -561,6 +568,7 @@ export default function PaymentBreakdown({ onSubmit }: PaymentBreakdownProps) {
       ? {
           ...baseBooking,
           packageCode: selectedKits[0].packageNumber,
+          ...kitCodesField,
           // Extra rentable inventory the customer added on top of this package — sent as ordinary
           // bookingGears, exactly as a Build Your Own selection would be, so the RMS validates,
           // prices and reserves each line as real inventory. Never sent through `addOns`, which is
@@ -574,7 +582,7 @@ export default function PaymentBreakdown({ onSubmit }: PaymentBreakdownProps) {
             }),
           ),
           estimatedRentalFeeCentavos: Math.round(
-            (getKitPrice(selectedKits[0], tripDetails) + calculatePackageAddOnsFee(selectedCart)) * 100,
+            (getKitPrice(selectedKits[0], tripDetails) + chosenKitsPrice(selectedKits[0], tripDetails) + calculatePackageAddOnsFee(selectedCart)) * 100,
           ),
           // Required by the RMS booking schema. Advisory only: the RMS recomputes the deposit and only flags a
           // difference for staff, so 0 when the site couldn't work it out (tiers unavailable, no quote).
@@ -754,15 +762,39 @@ export default function PaymentBreakdown({ onSubmit }: PaymentBreakdownProps) {
               <span className="text-right text-xs font-medium uppercase tracking-wide text-ink-faint">Rental Fee</span>
               <span className="text-right text-xs font-medium uppercase tracking-wide text-ink-faint">Deposit</span>
 
-              {selectedKits.map((kit) => (
-                <BreakdownRow
-                  key={kit.id}
-                  label={kit.name}
-                  sublabel="Package"
-                  feeAmount={getKitPrice(kit, tripDetails)}
-                  depositAmount={kit.depositAmount}
-                />
-              ))}
+              {/* A Plus kit is part of the package: one upgraded package ("Stargazer Plus"), its price included and
+                  spelled out under it. An Aesthetic kit is its own line, like an add-on. */}
+              {selectedKits.map((kit) => {
+                const plusPrice = chosenKitsPrice(kit, tripDetails, 'PLUS');
+                const packagePrice = getKitPrice(kit, tripDetails);
+                return (
+                  <BreakdownRow
+                    key={kit.id}
+                    label={packageDisplayName(kit)}
+                    sublabel={
+                      plusPrice > 0
+                        ? `Package ${formatCurrency(packagePrice)} + Plus upgrade ${formatCurrency(plusPrice)}`
+                        : 'Package'
+                    }
+                    feeAmount={packagePrice + plusPrice}
+                    depositAmount={kit.depositAmount}
+                  />
+                );
+              })}
+
+              {selectedKits.flatMap((kit) =>
+                chosenUpgradeKits(kit)
+                  .filter((upgrade) => upgrade.type === 'AESTHETIC')
+                  .map((upgrade) => (
+                    <BreakdownRow
+                      key={`${kit.id}-${upgrade.kitNumber}`}
+                      label={upgrade.name}
+                      sublabel={`${packageDisplayName(kit)} kit`}
+                      feeAmount={getUpgradeKitPrice(upgrade, tripDetails)}
+                      depositAmount={null}
+                    />
+                  )),
+              )}
 
               {selectedKits.flatMap((kit) => {
                 const selectedExtraIds = kitExtras[kit.id] ?? [];

@@ -33,6 +33,7 @@ import { useCatalog } from './useCatalog';
 import { useAuth } from './AuthContext';
 import { trackAddToCart } from '../utils/metaTracking';
 import { kitForEdition } from '../utils/kitEdition';
+import { chosenKitsPrice, hasAestheticKit, sanitizeKitCodes } from '../utils/packageKits';
 import type { CartLinkPlan } from '../utils/aiCartLink';
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
@@ -558,7 +559,7 @@ function pruneExtras<T extends { id: string }>(
   return changed ? pruned : extras;
 }
 
-type CartAction =
+export type CartAction =
   | { type: 'ADD_KIT'; kit: PackageKit }
   | { type: 'REMOVE_KIT'; kitId: string }
   | { type: 'ADD_KIT_EXTRA'; kitId: string; extraId: string }
@@ -581,6 +582,8 @@ type CartAction =
   // same live BYO catalog, submitted as bookingGears[] alongside packageCode. Never converts the
   // package into a Build Your Own selection; see CartState.packageAddOns' own comment.
   | { type: 'SET_PACKAGE_ADDON_QUANTITY'; kitId: string; gear: BookableGearKind; quantity: number }
+  // The kits picked for one package already in the cart (kitNumbers; see PackageKit.selectedKitCodes).
+  | { type: 'SET_PACKAGE_KIT_CODES'; kitId: string; codes: string[] }
   | { type: 'TOGGLE_KIT_SELECTED'; kitId: string }
   | { type: 'TOGGLE_ITEM_SELECTED'; itemId: string }
   | { type: 'TOGGLE_BYO_GEAR_SELECTED'; gearKey: string }
@@ -636,16 +639,21 @@ export function applyCartLinkPlan(state: CartState, plan: CartLinkPlan): CartSta
   return next;
 }
 
-function cartReducer(state: CartState, action: CartAction): CartState {
+/** The cart's reducer (exported for tests; the app goes through RentalProvider). */
+export function cartReducer(state: CartState, action: CartAction): CartState {
   switch (action.type) {
     // Path A: kits are added/removed as single, indivisible units — no duplicates.
     case 'ADD_KIT': {
       if (state.selectedKits.some((kit) => kit.id === action.kit.id)) {
         return state;
       }
+      // Kits picked on the card before booking come along, limited to what this package really offers.
+      const kitCodes = sanitizeKitCodes(action.kit.selectedKitCodes ?? [], action.kit.upgradeKits);
+      const { selectedKitCodes: _ignored, ...kitWithoutCodes } = action.kit;
+      const added: PackageKit = kitCodes.length > 0 ? { ...kitWithoutCodes, selectedKitCodes: kitCodes } : kitWithoutCodes;
       return {
         ...state,
-        selectedKits: [...state.selectedKits, action.kit],
+        selectedKits: [...state.selectedKits, added],
         // Booked for the dates being browsed right now; later date-picker changes don't move it.
         entryDates: {
           ...state.entryDates,
@@ -874,6 +882,17 @@ function cartReducer(state: CartState, action: CartAction): CartState {
     // inventory: quantity 0 removes the line, a positive quantity stores the full catalog
     // snapshot (price/availability included) exactly as byoGears does. Guarded on the kit
     // actually being selected so a stale control can never attach inventory to nothing.
+    case 'SET_PACKAGE_KIT_CODES': {
+      const index = state.selectedKits.findIndex((kit) => kit.id === action.kitId);
+      if (index === -1) return state;
+      const kit = state.selectedKits[index];
+      const codes = sanitizeKitCodes(action.codes, kit.upgradeKits);
+      const { selectedKitCodes: _previous, ...rest } = kit;
+      const next: PackageKit = codes.length > 0 ? { ...rest, selectedKitCodes: codes } : rest;
+      const selectedKits = [...state.selectedKits];
+      selectedKits[index] = next;
+      return { ...state, selectedKits };
+    }
     case 'SET_PACKAGE_ADDON_QUANTITY': {
       if (!state.selectedKits.some((kit) => kit.id === action.kitId)) return state;
 
@@ -942,7 +961,13 @@ function cartReducer(state: CartState, action: CartAction): CartState {
         : null;
 
       const selectedKits = state.selectedKits
-        .map((kit) => kitLookup.get(kit.id))
+        .map((kit) => {
+          const live = kitLookup.get(kit.id);
+          if (!live || !kit.selectedKitCodes?.length) return live;
+          // The picked kits stay picked while the package still offers them (live prices and stock come with it).
+          const codes = sanitizeKitCodes(kit.selectedKitCodes, live.upgradeKits ?? kit.upgradeKits);
+          return codes.length > 0 ? { ...live, upgradeKits: live.upgradeKits ?? kit.upgradeKits, selectedKitCodes: codes } : live;
+        })
         .filter((kit): kit is PackageKit => kit !== undefined);
       const selectedItems = state.selectedItems
         .map((item) => itemLookup.get(item.id))
@@ -1228,7 +1253,8 @@ export function calculateSecurityDeposit(
   const rentalBeforePromoCentavos = Math.round(rentalBeforePromo * 100);
   if (cart.selectedKits.length > 0) {
     const packageAmount = cart.selectedKits.reduce((sum, kit) => sum + kit.depositAmount, 0);
-    const hasExtras = cart.selectedKits.some((kit) => (cart.packageAddOns[kit.id] ?? []).length > 0);
+    // Extra gear, add-ons or an Aesthetic kit count as extras; a Plus kit alone does not (it is the package, upgraded).
+    const hasExtras = cart.selectedKits.some((kit) => (cart.packageAddOns[kit.id] ?? []).length > 0 || hasAestheticKit(kit));
     const deposit = requiredDeposit({ packageDepositCentavos: Math.round(packageAmount * 100), hasExtras, rentalBeforePromoCentavos }, tiers);
     return { amount: deposit ? deposit.depositCentavos / 100 : null, reason: deposit?.reason ?? 'TIER', packageAmount };
   }
@@ -1347,7 +1373,8 @@ export function calculatePackageAddOnsFee(cart: CartState): number {
  * inventory + item tier prices + Build Your Own gear and add-on prices. Display only — see
  * calculateByoGearsFee. */
 export function calculateDueBeforeStart(cart: CartState): number {
-  const kitFees = cart.selectedKits.reduce((sum, kit) => sum + getKitPrice(kit, cart.tripDetails), 0);
+  // A package's picked kits (Plus and Aesthetic) are part of its rental fee, priced for the same rental length.
+  const kitFees = cart.selectedKits.reduce((sum, kit) => sum + getKitPrice(kit, cart.tripDetails) + chosenKitsPrice(kit, cart.tripDetails), 0);
   const itemFees = cart.selectedItems.reduce(
     (sum, item) => sum + getItemPrice(item, cart.tripDetails),
     0,
@@ -1498,6 +1525,8 @@ interface RentalContextValue {
   /** Sets the quantity of one extra rentable item attached to a selected package (keyed by that
    *  kit's cart id); 0 removes it. Never converts the package into a Build Your Own selection. */
   setPackageAddOnQuantity: (kitId: string, gear: BookableGearKind, quantity: number) => boolean;
+  /** Sets which of a package's kits are picked (kitNumbers), for a package already in the cart. */
+  setPackageKitCodes: (kitId: string, codes: string[]) => void;
   updateTripDetails: (details: Partial<TripDetails>) => void;
   updateVerificationDocs: (docs: Partial<VerificationDocs>) => void;
   /** Toggles whether a cart entry is included in the *next* checkout — see CheckoutSelection. */
@@ -1657,6 +1686,7 @@ export function RentalProvider({ children }: { children: ReactNode }) {
         dispatch({ type: 'SET_BYO_ADDON_QUANTITY', gearKey, addOn, quantity });
         return true;
       },
+      setPackageKitCodes: (kitId, codes) => dispatch({ type: 'SET_PACKAGE_KIT_CODES', kitId, codes }),
       setPackageAddOnQuantity: (kitId, gear, quantity) => {
         dispatch({ type: 'SET_PACKAGE_ADDON_QUANTITY', kitId, gear, quantity });
         return true;

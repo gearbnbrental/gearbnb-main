@@ -2,7 +2,12 @@
 export type PackageDateStock =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'ready'; canSelect: ReadonlyMap<string, boolean> }
+  | {
+      status: 'ready';
+      canSelect: ReadonlyMap<string, boolean>;
+      /** Each package kit's stock for the same dates, by kitNumber (empty on an RMS without kits). */
+      kitCanSelect: ReadonlyMap<string, boolean>;
+    }
   | { status: 'failed' };
 
 /**

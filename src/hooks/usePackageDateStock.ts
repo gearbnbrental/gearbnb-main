@@ -6,16 +6,21 @@ const DEBOUNCE_MS = 350;
 const TIMEOUT_MS = 8_000;
 const CACHE_TTL_MS = 30_000;
 
-const cache = new Map<string, { canSelect: ReadonlyMap<string, boolean>; expiresAt: number }>();
+interface StockMaps {
+  canSelect: ReadonlyMap<string, boolean>;
+  kitCanSelect: ReadonlyMap<string, boolean>;
+}
 
-function readCache(signature: string): ReadonlyMap<string, boolean> | null {
+const cache = new Map<string, StockMaps & { expiresAt: number }>();
+
+function readCache(signature: string): StockMaps | null {
   const hit = cache.get(signature);
   if (!hit) return null;
   if (hit.expiresAt <= Date.now()) {
     cache.delete(signature);
     return null;
   }
-  return hit.canSelect;
+  return { canSelect: hit.canSelect, kitCanSelect: hit.kitCanSelect };
 }
 
 /**
@@ -46,8 +51,9 @@ export function usePackageDateStock(dates: { pickupAt: string; returnAt: string 
             return;
           }
           const canSelect = new Map(response.packages.map((pkg) => [pkg.packageNumber, pkg.canSelect]));
-          cache.set(signature, { canSelect, expiresAt: Date.now() + CACHE_TTL_MS });
-          setFetched({ signature, value: { status: 'ready', canSelect } });
+          const kitCanSelect = new Map(response.packages.flatMap((pkg) => (pkg.kits ?? []).map((kit) => [kit.kitNumber, kit.canSelect] as const)));
+          cache.set(signature, { canSelect, kitCanSelect, expiresAt: Date.now() + CACHE_TTL_MS });
+          setFetched({ signature, value: { status: 'ready', canSelect, kitCanSelect } });
         })
         .catch(() => {
           if (!cancelled) setFetched({ signature, value: { status: 'failed' } });
@@ -66,7 +72,7 @@ export function usePackageDateStock(dates: { pickupAt: string; returnAt: string 
 
   if (!signature) return { status: 'idle' };
   const cached = readCache(signature);
-  if (cached) return { status: 'ready', canSelect: cached };
+  if (cached) return { status: 'ready', ...cached };
   if (fetched && fetched.signature === signature) return fetched.value;
   return { status: 'loading' };
 }

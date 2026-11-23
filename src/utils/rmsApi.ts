@@ -344,6 +344,9 @@ export interface RmsBookingSubmission {
      * over bookingGears if both were somehow present, silently ignoring bookingGears; the
      * customer website must only ever send one or the other, never both). */
     packageCode?: string;
+    /** The package's chosen kits by kitNumber (a Plus kit and/or Aesthetic kits, each once). Package bookings only:
+     *  never sent with a Build Your Own booking (the RMS refuses it). */
+    kitCodes?: string[];
     /** Build Your Own path — omit/leave empty for a package booking. */
     bookingGears?: RmsBookingGearLine[];
     addOns?: RmsBookingGearLine[];
@@ -597,7 +600,17 @@ export interface RmsAdditionalCharge {
  * separate from the booking's own status. */
 export type RmsReturnCondition = 'NOT_RETURNED' | 'UNDER_INSPECTION' | 'CLEAN' | 'ISSUE_UNRESOLVED' | 'ISSUE_RESOLVED';
 
+/** A kit on a booking (My Bookings). Its price is already inside the booking's rental fee and amount due. */
+export interface RmsMyBookingKit {
+  type: 'PLUS' | 'AESTHETIC';
+  name: string;
+  quantity: number;
+  priceCentavos: number;
+}
+
 export interface RmsMyBooking {
+  /** The package's kits; absent on an RMS without kits, empty when none were booked. */
+  kits?: RmsMyBookingKit[];
   bookingId: string;
   bookingNumber: string;
   status: string;
@@ -934,6 +947,28 @@ export interface RmsCatalogPackage {
   components: RmsCatalogPackageComponent[];
   canSelect: boolean;
   compatibleAddOns: RmsCatalogAddOn[];
+  /** The package's optional kits (active ones only; empty when it has none). Absent on an RMS without kits. */
+  kits?: RmsCatalogKit[];
+}
+
+/** One optional kit on a package, exactly as the RMS's CustomerCatalogKit. */
+export interface RmsCatalogKit {
+  /** e.g. "KIT-0001". Sent in kitCodes to book it. */
+  kitNumber: string;
+  type: 'PLUS' | 'AESTHETIC';
+  name: string;
+  tagline: string | null;
+  description: string | null;
+  price48hCentavos: number;
+  price72hCentavos: number;
+  /** 0 = none. */
+  extraPerDayCentavos: number;
+  imageUrl: string | null;
+  images: string[];
+  components: RmsCatalogPackageComponent[];
+  freeAccessories: { role: string; name: string; quantity: number }[];
+  /** Enough stock of every item (for the dates when the catalog is date-aware). */
+  canSelect: boolean;
 }
 
 /**
@@ -1009,7 +1044,7 @@ export function reportCampsiteReview(reviewId: string, reason: ReviewReportReaso
  */
 export function fetchPackageStockForDates(window: { pickupAt: string; returnAt: string }, signal?: AbortSignal) {
   const query = new URLSearchParams({ pickupAt: window.pickupAt, returnAt: window.returnAt });
-  return rmsFetch<{ packages: { packageNumber: string; canSelect: boolean }[]; dateAware?: boolean }>(
+  return rmsFetch<{ packages: { packageNumber: string; canSelect: boolean; kits?: { kitNumber: string; canSelect: boolean }[] }[]; dateAware?: boolean }>(
     `/api/customer/catalog/packages?${query.toString()}`,
     { requireAuth: false, signal },
   );
@@ -1097,6 +1132,8 @@ export interface RmsAvailabilityRequest {
   /** Package path — mutually exclusive with bookingGears, same "packageCode takes priority if both
    * present" rule submitBookingToRms's payload already follows. */
   packageCode?: string;
+  /** The package's chosen kits by kitNumber; package requests only (also used for the promo quote). */
+  kitCodes?: string[];
   bookingGears?: RmsBookingGearLine[];
   addOns?: RmsBookingGearLine[];
 }

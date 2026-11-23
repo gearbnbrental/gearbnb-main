@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useCatalog } from '../context/useCatalog';
 import type { BookableGearKind, PackageComponent } from '../types/gearbnb';
 import { formatCurrency } from '../utils/format';
@@ -85,6 +85,23 @@ interface PackageDetailsDialogProps {
   onClose: () => void;
   /** h1 when this is the page's main subject (the package's own address is open). */
   headingLevel?: 'h1' | 'h2';
+  /**
+   * Shows one of a package's optional kits (Plus / Aesthetic) in this same layout instead of a package: its type badge,
+   * selling line, freebies and its own price, with no deposit (a kit has none of its own) and no package FAQ.
+   */
+  kitMode?: {
+    typeLabel: string;
+    tagline: string | null;
+    freeAccessories: { name: string; quantity: number }[];
+    /** The kit's price for the chosen rental length, or null without dates (then its 48h / 72h prices are shown). */
+    price: number | null;
+    addLabel: string;
+    removeLabel: string;
+  };
+  /** Shown instead of "Out of Stock" on the photo when `isOutOfStock` (e.g. "Not available for your dates"). */
+  unavailableLabel?: string;
+  /** Extra content under the price, e.g. the package's own kit options. */
+  children?: ReactNode;
 }
 
 /**
@@ -111,6 +128,9 @@ export default function PackageDetailsDialog({
   onToggleSelected,
   onClose,
   headingLevel: Heading = 'h2',
+  kitMode,
+  unavailableLabel = 'Out of Stock',
+  children,
 }: PackageDetailsDialogProps) {
   useProductViewOpen();
   const { gearKinds } = useCatalog();
@@ -120,6 +140,8 @@ export default function PackageDetailsDialog({
   const { cart } = useRental();
   const pickupAt = cart.tripDetails.startDate ? promoPickupAt(cart.tripDetails) : null;
   const tierPromo = (pesos: number) => {
+    // A kit's own price is never shown as discounted here: the RMS quote decides what a promo covers for kits.
+    if (kitMode) return null;
     const result = packageCardPromo(promo, eligibleForYou, pesosToCentavos(pesos), pickupAt, nowMs);
     return result?.kind === 'discounted' ? result : null;
   };
@@ -223,7 +245,7 @@ export default function PackageDetailsDialog({
             {!imageFailed && <GalleryNav count={gallery.length} index={activeIndex} onChange={setActiveIndex} />}
             {isOutOfStock && (
               <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/45">
-                <span className="rounded-full bg-black/80 px-3 py-1 text-xs font-semibold text-white">Out of Stock</span>
+                <span className="rounded-full bg-black/80 px-3 py-1 text-xs font-semibold text-white">{unavailableLabel}</span>
               </div>
             )}
           </div>
@@ -258,13 +280,22 @@ export default function PackageDetailsDialog({
 
         <div className="flex flex-col gap-4 p-5 sm:p-6">
           <div className="flex flex-col gap-1">
-            <p className="text-xs font-medium uppercase tracking-wide text-ink-faint">Package{paxRange ? ` · ${paxRange}` : ''}</p>
+            {kitMode ? (
+              <p className="self-start rounded-full bg-brand-forest/10 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-accent">
+                {kitMode.typeLabel}
+              </p>
+            ) : (
+              <p className="text-xs font-medium uppercase tracking-wide text-ink-faint">Package{paxRange ? ` · ${paxRange}` : ''}</p>
+            )}
             <Heading className="flex flex-wrap items-center gap-x-2 gap-y-1 font-serif text-xl font-bold text-ink sm:text-2xl">
               {name}
               {badgePromo && <OffBadge offer={formatPromoOffer(badgePromo)} size="large" className="my-1" />}
             </Heading>
-            {bestFor && <p className="-mt-1 text-sm font-semibold text-accent">Best {lead} {bestFor}</p>}
+            {kitMode
+              ? kitMode.tagline && <p className="-mt-1 text-sm font-semibold text-accent">{kitMode.tagline}</p>
+              : bestFor && <p className="-mt-1 text-sm font-semibold text-accent">Best {lead} {bestFor}</p>}
           </div>
+          {kitMode && description.trim() && <p className="whitespace-pre-line text-sm text-ink-muted">{description}</p>}
 
           {components && components.length > 0 ? (
             <div className="flex flex-col gap-1.5">
@@ -304,15 +335,34 @@ export default function PackageDetailsDialog({
                   ))}
               </ul>
             </div>
-          ) : (
+          ) : kitMode ? null : (
             <PackageContents kit={{ includedItems, description: rest }} showAllItems />
+          )}
+
+          {kitMode && kitMode.freeAccessories.length > 0 && (
+            <div className="flex flex-col gap-1.5">
+              <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Freebies</p>
+              <ul className="flex flex-col gap-1 text-sm text-ink-muted">
+                {kitMode.freeAccessories.map((accessory) => (
+                  <li key={accessory.name}>
+                    🎁 Free use of {accessory.quantity > 1 ? `${accessory.quantity} × ` : ''}
+                    {accessory.name}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
 
           <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-muted p-3">
             <div>
               {/* With the promo: normal price crossed off, discounted price right beside it, per
-                  tier. Without it: exactly the plain prices from before. */}
-              {promo48 ? (
+                  tier. Without it: exactly the plain prices from before. A kit with dates chosen: its price for them. */}
+              {kitMode && kitMode.price !== null ? (
+                <p className="text-lg font-bold text-accent">
+                  {formatCurrency(kitMode.price)}
+                  <span className="text-sm font-normal text-ink-muted"> for your dates</span>
+                </p>
+              ) : promo48 ? (
                 <p className="flex flex-wrap items-baseline gap-x-1.5 text-lg font-bold text-ink">
                   <s className="text-sm font-medium text-ink-faint">{formatCurrency(pricing['48h'])}</s>
                   {formatCentavos(promo48.nowCentavos)}
@@ -329,15 +379,19 @@ export default function PackageDetailsDialog({
                   <s className="text-ink-faint">{formatCurrency(pricing['72h'])}</s>
                   <span className="font-semibold text-ink">{formatCentavos(promo72.nowCentavos)}</span> / 72h
                 </p>
-              ) : (
+              ) : kitMode && kitMode.price !== null ? null : (
                 <p className="text-xs text-ink-muted">{formatCurrency(pricing['72h'])} / 72h</p>
               )}
             </div>
-            <div className="text-right">
-              <p className="text-[10px] uppercase tracking-wide text-ink-faint">Deposit</p>
-              <p className="text-sm font-semibold text-ink">{formatCurrency(depositAmount)}</p>
-            </div>
+            {!kitMode && (
+              <div className="text-right">
+                <p className="text-[10px] uppercase tracking-wide text-ink-faint">Deposit</p>
+                <p className="text-sm font-semibold text-ink">{formatCurrency(depositAmount)}</p>
+              </div>
+            )}
           </div>
+
+          {children}
 
           {!isOutOfStock && (
             <button
@@ -349,11 +403,11 @@ export default function PackageDetailsDialog({
                   : 'bg-brand-forest text-white hover:bg-brand-forest-dark'
               }`}
             >
-              {isSelected ? 'Remove from Cart' : 'Add to Cart'}
+              {isSelected ? (kitMode?.removeLabel ?? 'Remove from Cart') : (kitMode?.addLabel ?? 'Add to Cart')}
             </button>
           )}
 
-          <ProductFaqSection entries={faqEntries} linkTargets={faqLinkTargets} onOpenKind={openKind} />
+          {!kitMode && <ProductFaqSection entries={faqEntries} linkTargets={faqLinkTargets} onOpenKind={openKind} />}
 
           {/* A second, unmissable exit — the ✕ over the photo is easy to miss on mobile, where this
               popup is a near-full-height sheet: after scrolling down to read the FAQ, this is the

@@ -30,6 +30,7 @@ import { useStickyBarRef } from '../utils/stickyBar';
 import { useCatalog } from '../context/useCatalog';
 import { cartEntriesSignature, createCartLinkRunner, withoutCartLinkParams, type CartLinkEffects } from '../utils/aiCartLink';
 import { trackAddToCart } from '../utils/metaTracking';
+import { chosenUpgradeKits, getUpgradeKitPrice, packageDisplayName } from '../utils/packageKits';
 import { localTodayISO } from '../utils/duration';
 
 function CheckboxInput({
@@ -228,6 +229,7 @@ export default function Cart() {
     setByoGearQuantity,
     setByoAddOnQuantity,
     setPackageAddOnQuantity,
+    setPackageKitCodes,
     toggleKitSelected,
     toggleItemSelected,
     toggleByoGearSelected,
@@ -392,6 +394,17 @@ export default function Cart() {
               const selectedExtraIds = kitExtras[kit.id] ?? [];
               const selectedExtras = (kit.extras ?? []).filter((extra) => selectedExtraIds.includes(extra.id));
               const isChecked = checkoutSelection.kitIds.includes(kit.id);
+              // The package's picked kits: a Plus kit makes it one upgraded package ("Stargazer Plus"); Aesthetic kits
+              // are its own lines below. They follow the package's checkbox (no checkbox of their own).
+              const entryTrip = tripDetailsForEntry(cart, kitDatesKey(kit.id));
+              const pickedKits = chosenUpgradeKits(kit);
+              const plusKit = pickedKits.find((upgrade) => upgrade.type === 'PLUS');
+              const aestheticKits = pickedKits.filter((upgrade) => upgrade.type === 'AESTHETIC');
+              const packagePrice = getKitPrice(kit, entryTrip);
+              const plusPrice = plusKit ? getUpgradeKitPrice(plusKit, entryTrip) : 0;
+              const kitName = packageDisplayName(kit);
+              const removeUpgradeKit = (kitNumber: string) =>
+                setPackageKitCodes(kit.id, (kit.selectedKitCodes ?? []).filter((code) => code !== kitNumber));
               return (
                 <div
                   key={kit.id}
@@ -401,20 +414,54 @@ export default function Cart() {
                     <CheckboxInput
                       checked={isChecked}
                       onChange={() => toggleKitSelected(kit.id)}
-                      label={`Include ${kit.name} in this checkout`}
+                      label={`Include ${kitName} in this checkout`}
                     />
-                    <Thumbnail src={kit.imageUrl} alt={kit.name} />
+                    <Thumbnail src={kit.imageUrl} alt={kitName} />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium text-ink">{kit.name}</p>
-                      <p className="text-xs text-ink-faint">Package</p>
+                      <p className="truncate font-medium text-ink">{kitName}</p>
+                      <p className="text-xs text-ink-faint">{plusKit ? 'Package with Plus upgrade' : 'Package'}</p>
                       <EntryDatesLine dates={entryDatesFor(cart, kitDatesKey(kit.id))} />
                       <p className="text-sm text-ink-muted">
-                        {formatCurrency(getKitPrice(kit, tripDetailsForEntry(cart, kitDatesKey(kit.id))))} rental &middot;{' '}
-                        {formatCurrency(kit.depositAmount)} deposit
+                        {formatCurrency(packagePrice + plusPrice)} rental &middot; {formatCurrency(kit.depositAmount)} deposit
                       </p>
+                      {plusKit && (
+                        <p className="text-xs text-ink-faint">
+                          Package {formatCurrency(packagePrice)} + Plus upgrade {formatCurrency(plusPrice)}{' '}
+                          <button
+                            type="button"
+                            onClick={() => removeUpgradeKit(plusKit.kitNumber)}
+                            className="font-medium text-red-600 hover:underline"
+                          >
+                            Remove upgrade
+                          </button>
+                        </p>
+                      )}
                     </div>
-                    <RemoveButton itemLabel={kit.name} onConfirm={() => removeKit(kit.id)} />
+                    <RemoveButton itemLabel={kitName} onConfirm={() => removeKit(kit.id)} />
                   </div>
+
+                  {aestheticKits.length > 0 && (
+                    <div className="flex flex-col gap-1.5 rounded-lg border-l-2 border-brand-forest/30 bg-surface-muted p-2.5 sm:ml-[5.75rem]">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-ink-faint">Kits</p>
+                      <ul className="flex flex-col gap-1.5">
+                        {aestheticKits.map((upgrade) => (
+                          <li key={upgrade.kitNumber} className="flex items-center justify-between gap-2 text-sm text-ink-muted">
+                            <span className="min-w-0 break-words">{upgrade.name}</span>
+                            <span className="flex shrink-0 items-center gap-2">
+                              {formatCurrency(getUpgradeKitPrice(upgrade, entryTrip))}
+                              <button
+                                type="button"
+                                onClick={() => removeUpgradeKit(upgrade.kitNumber)}
+                                className="text-xs font-medium text-red-600 hover:underline"
+                              >
+                                Remove
+                              </button>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
 
                   {/* Both extras and add-ons sit on a tinted inset block with a left accent bar,
                       inside the SAME package card (never a separate nested card) — connected to

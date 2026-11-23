@@ -5,6 +5,7 @@ import {
   getKitPrice,
 } from '../context/RentalContext';
 import type { CartState } from '../types/gearbnb';
+import { chosenUpgradeKits, getUpgradeKitPrice } from './packageKits';
 import { toAvailabilityTimestamp } from './duration';
 import { PACKAGES_SCOPE_KEY, pesosToCentavos, scopeKeyForCategory, type PromoLine } from './promo';
 
@@ -29,6 +30,15 @@ export function promoLinesForCart(cart: CartState): PromoLine[] {
       unitPriceCentavos: pesosToCentavos(getKitPrice(kit, trip)),
       quantity: 1,
     })),
+    // Package kits, as the RMS prices them for a promo: a Plus kit is part of the package, an Aesthetic kit is its own
+    // "Aesthetic Kit" line (not covered unless a promo is set up for it). The RMS quote has the final word.
+    ...selected.selectedKits.flatMap((kit) =>
+      chosenUpgradeKits(kit).map((upgrade): PromoLine => ({
+        scopeKey: upgrade.type === 'PLUS' ? PACKAGES_SCOPE_KEY : scopeKeyForCategory('Aesthetic Kit'),
+        unitPriceCentavos: pesosToCentavos(getUpgradeKitPrice(upgrade, trip)),
+        quantity: 1,
+      })),
+    ),
     ...selected.selectedKits.flatMap((kit) => (selected.packageAddOns[kit.id] ?? []).map(gearLine)),
     ...selected.byoGears.map(gearLine),
     ...selected.byoGears.flatMap((gear) => (selected.byoAddOns[byoLineKeyOf(gear)] ?? []).map(gearLine)),

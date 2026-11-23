@@ -61,6 +61,8 @@ export interface KitEdition {
   components?: PackageComponent[];
   /** This edition's OWN real photo gallery — see PackageKit.images' own doc comment. */
   images?: string[];
+  /** This edition's OWN optional kits (each edition is its own RMS package with its own kits). */
+  upgradeKits?: PackageUpgradeKit[];
 }
 
 /**
@@ -82,6 +84,36 @@ export interface PackageComponent {
   color?: string | null;
   quantity: number;
   availableCount: number;
+}
+
+/** Plus: upgrades the package itself (booked and shown as one upgraded package, e.g. "Stargazer Plus").
+ *  Aesthetic: a package add-on with its own line (e.g. mats and lights). */
+export type UpgradeKitType = 'PLUS' | 'AESTHETIC';
+
+/**
+ * An optional kit offered with one package, exactly as the RMS lists it on the package catalog
+ * (GET /api/customer/catalog/packages → kits; staff set them up in the RMS, nothing is hard-coded here). Priced like a
+ * package: 48h and 72h tiers, then extraPerDayPrice for each extra day after 72h. Prices in pesos, like the rest of the
+ * site's catalog. Booked by `kitNumber` (kitCodes).
+ */
+export interface PackageUpgradeKit {
+  kitNumber: string;
+  type: UpgradeKitType;
+  name: string;
+  /** Short selling line ("complete cooking set"), or null. */
+  tagline: string | null;
+  description: string | null;
+  pricing: { '48h': number; '72h': number };
+  extraPerDayPrice: number;
+  imageUrl: string | null;
+  /** Gallery, first = main; may be empty. */
+  images: string[];
+  /** What's inside, the same shape as a package's components (stock-checked by the RMS). */
+  components: PackageComponent[];
+  /** Freebies that come with the contents, e.g. utensils with a cooking set. */
+  freeAccessories: { role: string; name: string; quantity: number }[];
+  /** Enough stock of every item (for the dates, when the catalog was asked with dates). */
+  canSelect: boolean;
 }
 
 /** A bundled equipment package (e.g. "Nomad Kit") available for rent. */
@@ -141,6 +173,13 @@ export interface PackageKit {
    *  from Supabase) is still shown, exactly as before this existed. Same "filled in later" timing
    *  as `components` above. */
   images?: string[];
+  /** The optional Plus / Aesthetic kits the RMS offers with this package (only active ones). Absent on an RMS that
+   *  doesn't send kits yet, or before the RMS catalog has loaded; the package then shows no kit options. */
+  upgradeKits?: PackageUpgradeKit[];
+  /** On a package IN THE CART only: the kitNumbers of the kits the customer picked for it (at most one Plus kit, any
+   *  number of Aesthetic kits, each once). They travel with the package entry (dates, checkout selection, saving) and
+   *  are sent as kitCodes; a catalog refresh drops any the package no longer offers. */
+  selectedKitCodes?: string[];
 }
 
 /** A single piece of gear that can be rented on its own. */

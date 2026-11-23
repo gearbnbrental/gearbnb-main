@@ -1,6 +1,6 @@
 import { supabase } from '../supabase';
-import type { RmsCatalogPackage } from '../utils/rmsApi';
-import type { IndividualItem, KitEdition, PackageComponent, PackageKit } from '../types/gearbnb';
+import type { RmsCatalogKit, RmsCatalogPackage } from '../utils/rmsApi';
+import type { IndividualItem, KitEdition, PackageComponent, PackageKit, PackageUpgradeKit } from '../types/gearbnb';
 
 /** Raw shape of a row in the `packages` table (RMS Prisma schema, only the columns we use). */
 export interface PackageRow {
@@ -229,6 +229,32 @@ export async function fetchCatalogItems(): Promise<IndividualItem[]> {
   return (data as RentableGearRow[]).map(mapGearRow);
 }
 
+/** One RMS kit in the site's catalog shape (pesos, like packages). */
+export function toUpgradeKit(kit: RmsCatalogKit): PackageUpgradeKit {
+  return {
+    kitNumber: kit.kitNumber,
+    type: kit.type,
+    name: kit.name,
+    tagline: kit.tagline?.trim() || null,
+    description: kit.description?.trim() || null,
+    pricing: { '48h': centavosToPesos(kit.price48hCentavos), '72h': centavosToPesos(kit.price72hCentavos) },
+    extraPerDayPrice: centavosToPesos(kit.extraPerDayCentavos ?? 0),
+    imageUrl: kit.imageUrl,
+    images: kit.images ?? [],
+    components: (kit.components ?? []).map((c) => ({
+      category: c.category,
+      brand: c.brand,
+      model: c.model,
+      name: c.name,
+      color: c.color ?? null,
+      quantity: c.quantity,
+      availableCount: c.availableCount,
+    })),
+    freeAccessories: kit.freeAccessories ?? [],
+    canSelect: kit.canSelect,
+  };
+}
+
 /**
  * Enriches an already-built `PackageKit[]` (from fetchCatalogPackages, sourced from Supabase) with
  * the one real signal Supabase's own `packages` table has no equivalent for: RMS's own `canSelect`
@@ -250,6 +276,10 @@ export function applyPackageSelectability(kits: PackageKit[], rmsPackages: RmsCa
   // other without a deliberate decision.
   const toPackageComponents = (components: RmsCatalogPackage['components']): PackageComponent[] =>
     components.map((c) => ({ category: c.category, brand: c.brand, model: c.model, name: c.name, color: c.color ?? null, quantity: c.quantity, availableCount: c.availableCount }));
+  // The package's optional kits, prices in pesos like the rest of the catalog. undefined (not []) when the RMS doesn't
+  // send kits at all, so an older RMS leaves the package exactly as before.
+  const toUpgradeKits = (rmsPackage: RmsCatalogPackage | undefined, previous: PackageUpgradeKit[] | undefined): PackageUpgradeKit[] | undefined =>
+    rmsPackage?.kits ? rmsPackage.kits.map(toUpgradeKit) : previous;
 
   return kits.map((kit) => {
     const rmsPackage = rmsPackageByNumber.get(kit.packageNumber);
@@ -258,6 +288,7 @@ export function applyPackageSelectability(kits: PackageKit[], rmsPackages: RmsCa
       isOutOfStock: rmsPackage === undefined ? kit.isOutOfStock : !rmsPackage.canSelect,
       components: rmsPackage ? toPackageComponents(rmsPackage.components) : kit.components,
       images: rmsPackage?.images && rmsPackage.images.length > 0 ? rmsPackage.images : kit.images,
+      upgradeKits: toUpgradeKits(rmsPackage, kit.upgradeKits),
       editions: kit.editions?.map((edition) => {
         const rmsEdition = rmsPackageByNumber.get(edition.packageNumber);
         return {
@@ -265,6 +296,7 @@ export function applyPackageSelectability(kits: PackageKit[], rmsPackages: RmsCa
           isOutOfStock: rmsEdition === undefined ? edition.isOutOfStock : !rmsEdition.canSelect,
           components: rmsEdition ? toPackageComponents(rmsEdition.components) : edition.components,
           images: rmsEdition?.images && rmsEdition.images.length > 0 ? rmsEdition.images : edition.images,
+          upgradeKits: toUpgradeKits(rmsEdition, edition.upgradeKits),
         };
       }),
     };

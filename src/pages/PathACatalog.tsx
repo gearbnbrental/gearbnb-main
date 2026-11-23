@@ -22,12 +22,14 @@ import { QuantityStepper } from './PathBCatalog';
 import SocialIconLink from '../components/SocialIconLink';
 import { useCatalog } from '../context/useCatalog';
 import { byoGearKey, cartForDates, entryDatesFor, getGearKindPrice, kitDatesKey, sameDates, useRental } from '../context/RentalContext';
-import type { BookableGearKind, BookableGearSelection, DateRange, DurationPresetId, PackageKit } from '../types/gearbnb';
+import type { BookableGearKind, BookableGearSelection, DateRange, DurationPresetId, PackageKit, PackageUpgradeKit } from '../types/gearbnb';
 import { cartStockUses, subtractStock } from '../utils/packageStock';
 import { decidePackageCheck, type PackageDateStock } from '../utils/packageDateStock';
 import { usePackageDateStock } from '../hooks/usePackageDateStock';
 import { useDateAwareGearKinds } from '../hooks/useGearDateStock';
 import { kitForEdition } from '../utils/kitEdition';
+import UpgradeKitOptions from '../components/UpgradeKitOptions';
+import { getUpgradeKitPrice, packageDisplayName, sanitizeKitCodes, toggleKitCode } from '../utils/packageKits';
 import {
   DURATION_PRESETS,
   DURATION_PROMO_BADGES,
@@ -130,7 +132,7 @@ interface PackageCardProps {
 }
 
 function PackageCard({ kit, dateRange, selectedDuration, dateStock, color, detailsOpen, onOpenDetails, onCloseDetails }: PackageCardProps) {
-  const { cart, addKit, removeKit, addKitExtra, removeKitExtra } = useRental();
+  const { cart, addKit, removeKit, addKitExtra, removeKitExtra, setPackageKitCodes } = useRental();
   const [imageFailed, setImageFailed] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
 
@@ -144,7 +146,20 @@ function PackageCard({ kit, dateRange, selectedDuration, dateStock, color, detai
   // The RMS's own Package.packageNumber for whichever edition is actually selected — never the
   // Supabase row id — matching exactly what booking submission would send for this same selection.
   const effectivePackageCode = selectedEdition?.packageNumber ?? kit.packageNumber;
-  const isSelected = cart.selectedKits.some((selected) => selected.id === effectiveId);
+  const cartEntry = cart.selectedKits.find((selected) => selected.id === effectiveId);
+  const isSelected = cartEntry !== undefined;
+  // The package's optional kits (this edition's own: each edition is its own RMS package). Picked before booking they
+  // wait here and go into the cart with the package; once it's in the cart, they're changed on the cart entry.
+  const upgradeKits = (selectedEdition ? selectedEdition.upgradeKits : kit.upgradeKits) ?? NO_UPGRADE_KITS;
+  const [pendingKitCodes, setPendingKitCodes] = useState<{ packageId: string; codes: string[] }>({ packageId: effectiveId, codes: [] });
+  const pendingCodes = pendingKitCodes.packageId === effectiveId ? pendingKitCodes.codes : NO_KIT_CODES;
+  const currentKitCodes = cartEntry ? (cartEntry.selectedKitCodes ?? NO_KIT_CODES) : pendingCodes;
+  const toggleUpgradeKit = (kitNumber: string) => {
+    if (cartEntry) setPackageKitCodes(effectiveId, toggleKitCode(cartEntry, kitNumber));
+    else setPendingKitCodes({ packageId: effectiveId, codes: toggleKitCode({ upgradeKits, selectedKitCodes: pendingCodes }, kitNumber) });
+  };
+  const kitSelection = { upgradeKits, selectedKitCodes: currentKitCodes };
+  const displayName = packageDisplayName({ name: kit.name, ...kitSelection });
   // In the cart for OTHER dates than the ones being browsed: still removable here, but labelled
   // with its own dates so it's clear it won't follow the date picker (see CartState.entryDates).
   const kitDates = entryDatesFor(cart, kitDatesKey(effectiveId));
@@ -212,6 +227,10 @@ function PackageCard({ kit, dateRange, selectedDuration, dateStock, color, detai
   // here; it never falls back to guessed content.
   const { lead, bestFor } = splitBestForLine(effectiveDescription);
   const price = selectedDuration ? effectivePricing[selectedDuration] : null;
+  // The Plus kit's price for the chosen length, shown under the package price (one upgraded package).
+  const plusUpgradeKit = upgradeKits.find((upgrade) => upgrade.type === 'PLUS' && currentKitCodes.includes(upgrade.kitNumber));
+  const plusUpgradePrice =
+    plusUpgradeKit && cart.tripDetails.startDate && cart.tripDetails.returnDate ? getUpgradeKitPrice(plusUpgradeKit, cart.tripDetails) : null;
   // The promo's view of this card's own price, for the chosen duration: a struck-through normal
   // price next to the discounted one only when a pickup date is chosen and every promo condition
   // holds (see packageCardPromo); otherwise at most a small neutral tag.
@@ -251,8 +270,10 @@ function PackageCard({ kit, dateRange, selectedDuration, dateStock, color, detai
       model: gear.model,
       quantity: gear.quantity,
     }));
-    return { pickupAt, returnAt, packageCode: effectivePackageCode, bookingGears };
-  }, [dateRange, selectedDuration, cart.tripDetails.preferredTime, effectiveIsOutOfStock, effectivePackageCode, checkedPackageAddOnGears, checkSource]);
+    // The picked kits' contents are checked for the same dates (package requests only).
+    const kitCodes = sanitizeKitCodes(currentKitCodes, upgradeKits);
+    return { pickupAt, returnAt, packageCode: effectivePackageCode, ...(kitCodes.length > 0 ? { kitCodes } : {}), bookingGears };
+  }, [dateRange, selectedDuration, cart.tripDetails.preferredTime, effectiveIsOutOfStock, effectivePackageCode, checkedPackageAddOnGears, checkSource, currentKitCodes, upgradeKits]);
 
   const availabilityCheck = useAvailabilityCheck(availabilityRequest);
   // Maps the shared hook's status onto this card's own local shape. Every non-terminal-looking
@@ -282,9 +303,9 @@ function PackageCard({ kit, dateRange, selectedDuration, dateStock, color, detai
       // The edition's own package number, price, deposit, extra-day rate and stock status, never the
       // parent kit's (see effectivePricing's own comment above), so what's added to the cart, priced,
       // charged and booked always matches the specific edition the customer actually picked.
-      addKit(kitForEdition(kit, selectedEdition, effectiveIsOutOfStock));
+      addKit({ ...kitForEdition(kit, selectedEdition, effectiveIsOutOfStock), selectedKitCodes: pendingCodes });
     } else {
-      addKit({ ...kit, isOutOfStock: effectiveIsOutOfStock });
+      addKit({ ...kit, isOutOfStock: effectiveIsOutOfStock, selectedKitCodes: pendingCodes });
     }
   }
 
@@ -337,7 +358,7 @@ function PackageCard({ kit, dateRange, selectedDuration, dateStock, color, detai
         )}
         {detailsOpen && (
           <PackageDetailsDialog
-            name={selectedEdition ? `${kit.name} (${selectedEdition.label})` : kit.name}
+            name={packageDisplayName({ name: selectedEdition ? `${kit.name} (${selectedEdition.label})` : kit.name, ...kitSelection })}
             imageUrl={displayImage}
             images={effectiveImages}
             description={effectiveDescription}
@@ -354,13 +375,22 @@ function PackageCard({ kit, dateRange, selectedDuration, dateStock, color, detai
             }}
             onClose={onCloseDetails}
             headingLevel="h1"
-          />
+          >
+            <UpgradeKitOptions
+              upgradeKits={upgradeKits}
+              selectedCodes={currentKitCodes}
+              onToggle={toggleUpgradeKit}
+              tripDetails={cart.tripDetails}
+              kitCanSelect={dateStock.status === 'ready' ? dateStock.kitCanSelect : null}
+              disabled={effectiveIsOutOfStock}
+            />
+          </PackageDetailsDialog>
         )}
 
         {/* Phone: the name gets the full width and the pills sit under it (beside it they squeezed
             the name to "The Base Camper..."); from `sm` up, side by side as before. */}
         <div className="flex flex-col items-start gap-1 sm:flex-row sm:justify-between sm:gap-2">
-          <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-ink sm:text-base">{kit.name}</h3>
+          <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-ink sm:text-base">{displayName}</h3>
           <div className="flex shrink-0 flex-row flex-wrap items-center gap-1 sm:flex-col sm:items-end">
             {/* Red "Out of Stock" beside the name both when nothing is free right now and when the
                 RMS says the package isn't free for the dates the customer picked. */}
@@ -396,6 +426,16 @@ function PackageCard({ kit, dateRange, selectedDuration, dateStock, color, detai
         >
           View Details
         </a>
+
+        <UpgradeKitOptions
+          upgradeKits={upgradeKits}
+          selectedCodes={currentKitCodes}
+          onToggle={toggleUpgradeKit}
+          tripDetails={cart.tripDetails}
+          kitCanSelect={dateStock.status === 'ready' ? dateStock.kitCanSelect : null}
+          disabled={effectiveIsOutOfStock}
+          compact
+        />
 
         {isSelected && kit.extras && kit.extras.length > 0 && (
           <div className="flex flex-col gap-1.5 rounded-lg bg-surface-muted p-2 sm:gap-2 sm:p-3">
@@ -467,6 +507,9 @@ function PackageCard({ kit, dateRange, selectedDuration, dateStock, color, detai
                     : PROMO_COPY.packageTag(formatPromoOffer(cardPromo.promo))}
                 </span>
               </p>
+            )}
+            {plusUpgradePrice !== null && (
+              <p className="text-xs font-medium text-accent">+ {formatCurrency(plusUpgradePrice)} Plus upgrade</p>
             )}
             {selectedDuration === '48h' && !effectiveIsOutOfStock && (
               <p className="text-xs font-medium text-accent">
@@ -617,6 +660,10 @@ function scrollToPackageAddOns() {
 }
 
 const PACKAGE_ADD_ONS_SECTION_ID = 'package-add-ons';
+
+/** Shared empty values for a package with no kits / no kits picked (stable identities for effect dependencies). */
+const NO_UPGRADE_KITS: PackageUpgradeKit[] = [];
+const NO_KIT_CODES: string[] = [];
 
 /** Shared empty value for a package with no add-ons — see its use in PackageCard. */
 const NO_PACKAGE_ADD_ONS: BookableGearSelection[] = [];
