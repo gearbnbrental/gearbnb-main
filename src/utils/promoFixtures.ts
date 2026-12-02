@@ -1,4 +1,4 @@
-import { computePromoDiscount, evaluateBasketPromo, PACKAGES_SCOPE_KEY, type PromoLine } from './promo';
+import { bestBasketState, computePromoDiscount, evaluateBasketPromo, PACKAGES_SCOPE_KEY, type PromoLine } from './promo';
 import type { RmsAvailabilityRequest, RmsPromoQuote, RmsPublicPromo, RmsPublicPromoResponse } from './rmsApi';
 
 /**
@@ -50,12 +50,25 @@ export const PROMO_FIXTURES = {
   expired: { ...BASE, endsAt: '2020-10-31T15:59:59.000Z' },
 } satisfies Record<string, RmsPublicPromo>;
 
-export type PromoFixtureName = keyof typeof PROMO_FIXTURES | 'none';
+/** Several promos at once: 15% off everything for first-time renters, ₱300 off for everyone, 20% off fans and lights. */
+export const MULTIPLE_PROMOS: RmsPublicPromo[] = [
+  BASE,
+  { ...BASE, discountType: 'FLAT', percentOffBasisPoints: 0, flatOffCentavos: 30000, firstTimeRentersOnly: false },
+  { ...BASE, percentOffBasisPoints: 2000, minSpendCentavos: 0, firstTimeRentersOnly: false, scopeKeys: ['FAN', 'LIGHTS'] },
+];
+
+export type PromoFixtureName = keyof typeof PROMO_FIXTURES | 'none' | 'multiple';
 export type PromoEligibilityFixture = 'signedOut' | 'eligible' | 'notEligible';
 export type PromoQuoteFixture = 'ok' | 'fail' | 'rateLimited';
 
 export function promoResponseFixture(name: PromoFixtureName, eligibility: PromoEligibilityFixture): RmsPublicPromoResponse {
   if (name === 'none') return { promo: null };
+  if (name === 'multiple') {
+    const promos = MULTIPLE_PROMOS.map((p) =>
+      !p.firstTimeRentersOnly ? { ...p, eligibleForYou: true } : eligibility === 'signedOut' ? p : { ...p, eligibleForYou: eligibility === 'eligible' },
+    );
+    return { promo: promos[0], promos };
+  }
   const promo = PROMO_FIXTURES[name];
   if (eligibility === 'signedOut' || !promo.firstTimeRentersOnly) return { promo };
   return { promo, eligibleForYou: eligibility === 'eligible' };
@@ -80,6 +93,13 @@ export function promoQuoteFixture(
     totalAfterDiscountCentavos: subtotal,
     remainingToQualifyCentavos: null,
   };
+  if (response.promos) {
+    // Several promos: answer for the one the RMS would choose.
+    const states = response.promos.map((p) => evaluateBasketPromo(p, p.eligibleForYou, lines, request.pickupAt, Date.now()));
+    const best = bestBasketState(states);
+    const chosen = best.kind === 'hidden' ? response.promos[0] : response.promos[states.indexOf(best)];
+    return promoQuoteFixture({ promo: chosen, eligibleForYou: chosen.eligibleForYou }, request, lines);
+  }
   const promo = response.promo;
   if (!promo) return { ...base, applied: false, reason: 'NO_PROMO', eligibility: 'NOT_REQUIRED' };
   const eligibility = !promo.firstTimeRentersOnly
@@ -116,7 +136,7 @@ export function promoQuoteFixture(
   };
 }
 
-const FIXTURE_NAMES: PromoFixtureName[] = ['none', 'percent', 'flat', 'bookByOnly', 'tripWindow', 'tentsOnly', 'expired'];
+const FIXTURE_NAMES: PromoFixtureName[] = ['none', 'percent', 'flat', 'bookByOnly', 'tripWindow', 'tentsOnly', 'expired', 'multiple'];
 const STORAGE_KEY = 'gearbnb-dev-promo-fixture';
 
 export interface DevPromoFixture {
@@ -127,7 +147,7 @@ export interface DevPromoFixture {
 
 /**
  * `vite dev` only: preview the promo UI without a live promo. Add `?promoFixture=percent` (or flat,
- * bookByOnly, tripWindow, tentsOnly, expired, none) to any URL; optionally `&promoEligibility=eligible (default)|
+ * bookByOnly, tripWindow, tentsOnly, expired, multiple, none) to any URL; optionally `&promoEligibility=eligible (default)|
  * notEligible|signedOut` and `&promoQuote=ok|fail|rateLimited`. The choice sticks for the tab
  * (sessionStorage); `?promoFixture=off` turns it off. Always null in a production build.
  */

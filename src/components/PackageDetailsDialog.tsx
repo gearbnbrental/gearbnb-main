@@ -4,7 +4,7 @@ import type { BookableGearKind, PackageComponent } from '../types/gearbnb';
 import { formatCurrency } from '../utils/format';
 import { usePromo } from '../context/PromoContext';
 import { useRental } from '../context/RentalContext';
-import { formatCentavos, formatPromoOffer, packageCardPromo, pesosToCentavos } from '../utils/promo';
+import { formatCentavos, bestPackageCardPromo, formatPromoOffer, pesosToCentavos } from '../utils/promo';
 import { promoPickupAt } from '../utils/promoCart';
 import OffBadge from './promo/OffBadge';
 import { splitBestForLine } from '../utils/bestForLine';
@@ -136,13 +136,13 @@ export default function PackageDetailsDialog({
   const { gearKinds } = useCatalog();
   // Same promo rule as the package card, for each price tier: discounted once the promo covers
   // packages and the tier meets the minimum, unless a start date outside the promo's dates is set.
-  const { promo, eligibleForYou, nowMs } = usePromo();
+  const { offers, nowMs } = usePromo();
   const { cart } = useRental();
   const pickupAt = cart.tripDetails.startDate ? promoPickupAt(cart.tripDetails) : null;
   const tierPromo = (pesos: number) => {
     // A kit's own price is never shown as discounted here: the RMS quote decides what a promo covers for kits.
     if (kitMode) return null;
-    const result = packageCardPromo(promo, eligibleForYou, pesosToCentavos(pesos), pickupAt, nowMs);
+    const result = bestPackageCardPromo(offers, pesosToCentavos(pesos), pickupAt, nowMs);
     return result?.kind === 'discounted' ? result : null;
   };
   const promo48 = tierPromo(pricing['48h']);

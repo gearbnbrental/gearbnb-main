@@ -287,6 +287,80 @@ export function basketDiscountCentavos(state: BasketPromoState): number {
   return state.kind === 'unlocked' ? state.computation.discountCentavos : 0;
 }
 
+/** A running promo as it stands for the current visitor. */
+export interface VisitorPromo {
+  promo: RmsPublicPromo;
+  eligibleForYou: boolean | undefined;
+}
+
+/** Every valid promo in the RMS's answer, newest first. An older RMS only sends the single `promo`. A malformed one is
+ *  dropped without taking the others down with it. */
+export function normalizePromoList(raw: unknown): VisitorPromo[] {
+  const list = raw && typeof raw === 'object' ? (raw as { promos?: unknown }).promos : undefined;
+  const answers = Array.isArray(list)
+    ? list.map((p) => ({ promo: p, eligibleForYou: (p as { eligibleForYou?: unknown } | null)?.eligibleForYou }))
+    : [raw];
+  return answers.flatMap((answer) => {
+    const { promo, eligibleForYou } = normalizePromoResponse(answer);
+    return promo ? [{ promo, eligibleForYou }] : [];
+  });
+}
+
+/**
+ * The one promo state to show for a basket when several promos run: the same choice the RMS makes, the one taking the
+ * most off. With nothing unlocked yet, the one closest to unlocking among those that already cover something in the
+ * basket; with nothing covered either (an empty cart), simply the newest. Ties keep the RMS's order (newest first).
+ */
+export function bestBasketState(states: readonly BasketPromoState[]): BasketPromoState {
+  const rank = (s: BasketPromoState): number => {
+    if (s.kind === 'unlocked') return 0;
+    if (s.kind === 'below-minimum') return s.computation.coveredSubtotalCentavos > 0 ? 1 : 2;
+    return s.kind === 'needs-dates' ? 3 : s.kind === 'outside-window' ? 4 : 5;
+  };
+  // A promo covering nothing in the basket yet isn't "closer" for having a lower minimum (it may only cover fans).
+  const value = (s: BasketPromoState): number =>
+    s.kind === 'unlocked'
+      ? -s.computation.discountCentavos
+      : s.kind === 'below-minimum' && s.computation.coveredSubtotalCentavos > 0
+        ? s.computation.remainingToQualifyCentavos
+        : 0;
+  return [...states].sort((a, b) => rank(a) - rank(b) || value(a) - value(b))[0] ?? { kind: 'hidden' };
+}
+
+/**
+ * The promo state one gear card should speak for. Once the basket has its promo, that's the one (a booking only ever
+ * gets one). Until then, whichever saves the most on this item by itself, else the first that covers this kind of gear.
+ */
+export function gearPromoState(states: readonly BasketPromoState[], category: string, unitPriceCentavos: number): BasketPromoState {
+  const best = bestBasketState(states);
+  if (best.kind === 'unlocked') return best;
+  const saving = states
+    .map((state) => ({ state, centavos: gearUnitSavingCentavos(state, category, unitPriceCentavos) }))
+    .filter((s) => s.centavos > 0)
+    .sort((a, b) => b.centavos - a.centavos)[0];
+  if (saving) return saving.state;
+  const scopeKey = scopeKeyForCategory(category);
+  const covers = (s: BasketPromoState) => s.kind !== 'hidden' && scopeKey !== null && s.promo.scopeKeys.includes(scopeKey);
+  return covers(best) ? best : (states.find(covers) ?? best);
+}
+
+/** packageCardPromo across every running promo: the lowest price, else the first promo that covers packages. */
+export function bestPackageCardPromo(
+  offers: readonly VisitorPromo[],
+  priceCentavos: number | null,
+  pickupAtIso: string | null,
+  nowMs: number,
+): PackageCardPromo {
+  let tag: PackageCardPromo = null;
+  let best: Extract<PackageCardPromo, { kind: 'discounted' }> | null = null;
+  for (const { promo, eligibleForYou } of offers) {
+    const card = packageCardPromo(promo, eligibleForYou, priceCentavos, pickupAtIso, nowMs);
+    if (card?.kind === 'discounted' && (!best || card.nowCentavos < best.nowCentavos)) best = card;
+    else if (card?.kind === 'tag' && !tag) tag = card;
+  }
+  return best ?? tag;
+}
+
 /**
  * What a Package card shows. `discounted` (struck-through normal price next to the discounted one)
  * as soon as a duration is chosen (so there's a price), when PACKAGES is in scope and the

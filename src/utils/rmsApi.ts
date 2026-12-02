@@ -1253,7 +1253,7 @@ export async function checkAvailability(
   }
 }
 
-/** The RMS's site-wide automatic promo, as published to customers. Amounts are centavos and the
+/** One of the RMS's site-wide automatic promos, as published to customers. Amounts are centavos and the
  *  percentage is basis points (1500 = 15%). See src/utils/promo.ts for how the site reads it. */
 export interface RmsPublicPromo {
   discountType: 'PERCENT' | 'FLAT';
@@ -1279,6 +1279,9 @@ export interface RmsPublicPromoResponse {
   promo: RmsPublicPromo | null;
   /** Only sent for a signed-in customer on a first-time-only promo. false = returning renter. */
   eligibleForYou?: boolean;
+  /** Every running promo, newest first, each with its own eligibility. A booking gets the one that takes the most off.
+   *  Missing from an older RMS, which only ever had the one above. */
+  promos?: (RmsPublicPromo & { eligibleForYou?: boolean })[];
 }
 
 export type RmsPromoEligibility = 'ELIGIBLE' | 'NOT_ELIGIBLE' | 'SIGN_IN_TO_CONFIRM' | 'NOT_REQUIRED';
@@ -1302,7 +1305,7 @@ export interface RmsPromoQuote {
   depositReason?: 'PACKAGE' | 'TIER';
 }
 
-/** The live promo, if any. Public; the customer's token is attached automatically when signed in,
+/** The running promos, if any. Public; the customer's token is attached automatically when signed in,
  *  which is what makes the RMS add `eligibleForYou`. No automatic retry: the caller treats any
  *  failure as "no promo" and simply asks again later. */
 export function fetchPublicPromo(signal?: AbortSignal) {

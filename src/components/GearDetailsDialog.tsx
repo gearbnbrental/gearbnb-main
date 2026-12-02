@@ -2,7 +2,7 @@
 import { useDepositTierPhrase } from '../context/useDepositTiers';
 import type { BookableAddOn, BookableGearKind } from '../types/gearbnb';
 import { formatCurrency } from '../utils/format';
-import { useBasketPromo } from '../hooks/useBasketPromo';
+import { useGearPromoState } from '../hooks/useBasketPromo';
 import { formatCentavos, formatPromoOffer, pesosToCentavos } from '../utils/promo';
 import { gearCardPromoSaving } from '../utils/promoDisplay';
 import OffBadge from './promo/OffBadge';
@@ -135,10 +135,13 @@ export default function GearDetailsDialog({
   const faqLinkTargets = useMemo(() => buildFaqLinkTargets(gearKinds, kind), [gearKinds, kind]);
   const isSelected = quantity > 0;
   // Same promo rule as the gear cards (see gearUnitSavingCentavos), for each price tier.
-  const basketPromo = useBasketPromo();
-  const saving48 = gearCardPromoSaving(basketPromo, kind.category, kind.pricing['48h']);
-  const saving72 = gearCardPromoSaving(basketPromo, kind.category, kind.pricing['72h']);
-  const badgePromo = (saving48 || saving72) && basketPromo.kind !== 'hidden' ? basketPromo.promo : null;
+  const gearPromo = useGearPromoState();
+  const state48 = gearPromo(kind.category, kind.pricing['48h']);
+  const state72 = gearPromo(kind.category, kind.pricing['72h']);
+  const saving48 = gearCardPromoSaving(state48, kind.category, kind.pricing['48h']);
+  const saving72 = gearCardPromoSaving(state72, kind.category, kind.pricing['72h']);
+  const badgeState = saving48 ? state48 : saving72 ? state72 : null;
+  const badgePromo = badgeState && badgeState.kind !== 'hidden' ? badgeState.promo : null;
 
   // Esc closes the dialog, same convention as ImageLightbox's own.
   useEffect(() => {

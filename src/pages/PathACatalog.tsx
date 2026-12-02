@@ -44,12 +44,12 @@ import { toRmsBrand, type RmsAvailabilityIssue, type RmsAvailabilityRequest, typ
 import { useAvailabilityCheck } from '../hooks/useAvailabilityCheck';
 import { cleanGearName } from '../utils/gearName';
 import { usePromo } from '../context/PromoContext';
-import { useBasketPromo } from '../hooks/useBasketPromo';
+import { useBasketPromo, useGearPromoState } from '../hooks/useBasketPromo';
 import { BarPromoNote, BarRentalFee } from '../components/promo/PromoTotals';
 import ByoPromoProgress from '../components/promo/ByoPromoProgress';
 import OffBadge from '../components/promo/OffBadge';
 import { PROMO_COPY } from '../config/promoCopy';
-import { formatCentavos, formatPromoOffer, packageCardPromo, pesosToCentavos } from '../utils/promo';
+import { formatCentavos, bestPackageCardPromo, formatPromoOffer, pesosToCentavos } from '../utils/promo';
 import { gearCardPromoNote, gearCardPromoSaving } from '../utils/promoDisplay';
 import YouSaveLine from '../components/promo/YouSaveLine';
 import GearPriceBlock from '../components/promo/GearPriceBlock';
@@ -233,11 +233,10 @@ function PackageCard({ kit, dateRange, selectedDuration, dateStock, color, detai
     plusUpgradeKit && cart.tripDetails.startDate && cart.tripDetails.returnDate ? getUpgradeKitPrice(plusUpgradeKit, cart.tripDetails) : null;
   // The promo's view of this card's own price, for the chosen duration: a struck-through normal
   // price next to the discounted one only when a pickup date is chosen and every promo condition
-  // holds (see packageCardPromo); otherwise at most a small neutral tag.
-  const { promo, eligibleForYou, nowMs } = usePromo();
-  const cardPromo = packageCardPromo(
-    promo,
-    eligibleForYou,
+  // holds (see packageCardPromo), from whichever running promo gives the lowest price; otherwise at most a small neutral tag.
+  const { offers, nowMs } = usePromo();
+  const cardPromo = bestPackageCardPromo(
+    offers,
     price === null ? null : pesosToCentavos(price),
     dateRange ? promoPickupAt(cart.tripDetails) : null,
     nowMs,
@@ -843,7 +842,7 @@ function PackageAddOnsSection({
   // Extras are counted for the customer's chosen dates when there are any, see useDateAwareGearKinds.
   const catalogGearKinds = useDateAwareGearKinds(stockWindow);
   const { cart, setPackageAddOnQuantity } = useRental();
-  const basketPromo = useBasketPromo();
+  const gearPromo = useGearPromoState();
   const [query, setQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<string>(ALL_ADD_ON_CATEGORIES);
 
@@ -1050,14 +1049,16 @@ function PackageAddOnsSection({
               <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
                 {kinds.map((kind) => {
                   const key = byoGearKey(kind);
+                  const price = hasDuration ? getGearKindPrice(kind, cart.tripDetails) : null;
+                  const cardPromo = gearPromo(kind.category, price);
                   return (
                     <PackageAddOnCard
                       key={key}
                       kind={kind}
                       quantity={selectedQuantities.get(key) ?? 0}
-                      price={hasDuration ? getGearKindPrice(kind, cart.tripDetails) : null}
-                      promoSaving={gearCardPromoSaving(basketPromo, kind.category, hasDuration ? getGearKindPrice(kind, cart.tripDetails) : null)}
-                      promoNote={gearCardPromoNote(basketPromo, kind.category)}
+                      price={price}
+                      promoSaving={gearCardPromoSaving(cardPromo, kind.category, price)}
+                      promoNote={gearCardPromoNote(cardPromo, kind.category)}
                       onQuantityChange={(next) => setPackageAddOnQuantity(kitId, kind, next)}
                     />
                   );

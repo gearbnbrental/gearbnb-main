@@ -2,7 +2,7 @@
 import { ArrowRightIcon, GearPlaceholderIcon } from './icons';
 import { usePromo } from '../context/PromoContext';
 import { PROMO_COPY } from '../config/promoCopy';
-import { PACKAGES_SCOPE_KEY, formatPromoOffer, isPromoBookable } from '../utils/promo';
+import { PACKAGES_SCOPE_KEY, formatPromoOffer, promoAudience, type VisitorPromo } from '../utils/promo';
 
 interface PathCardProps {
   to: string;
@@ -133,15 +133,17 @@ export default function PathSelectionCards({
   /** The card titles' heading level: h2 on /catalog, where they sit right under the h1. */
   headingLevel?: 'h2' | 'h3';
 }) {
-  // Built from the live RMS promo, never hardcoded: no promo, an ended one, or a returning renter
-  // on a first-time-only promo (audience null) shows no ribbon at all.
-  const { promo, audience, nowMs } = usePromo();
-  const livePromo = showPromoRibbons && promo && audience && isPromoBookable(promo, nowMs) ? promo : null;
-  const ribbonText = livePromo
-    ? { offer: PROMO_COPY.offBadge(formatPromoOffer(livePromo)), note: audience === 'everyone' ? null : PROMO_COPY.promoBannerFirstRental }
-    : null;
-  const packagesRibbon = livePromo?.scopeKeys.includes(PACKAGES_SCOPE_KEY) ? ribbonText : null;
-  const byoRibbon = livePromo?.scopeKeys.some((key) => key !== PACKAGES_SCOPE_KEY) ? ribbonText : null;
+  // Built from the running RMS promos, never hardcoded: no promo, an ended one, or a returning renter on a
+  // first-time-only promo (usePromo leaves those out) shows no ribbon. Each card shows the newest promo that covers it.
+  const { offers } = usePromo();
+  const ribbonFor = (covers: (scopeKey: string) => boolean) => {
+    const offer: VisitorPromo | undefined = showPromoRibbons ? offers.find((o) => o.promo.scopeKeys.some(covers)) : undefined;
+    if (!offer) return null;
+    const everyone = promoAudience(offer.promo, offer.eligibleForYou) === 'everyone';
+    return { offer: PROMO_COPY.offBadge(formatPromoOffer(offer.promo)), note: everyone ? null : PROMO_COPY.promoBannerFirstRental };
+  };
+  const packagesRibbon = ribbonFor((key) => key === PACKAGES_SCOPE_KEY);
+  const byoRibbon = ribbonFor((key) => key !== PACKAGES_SCOPE_KEY);
   return (
     // grid-cols-2 at every width (not stacked below sm): this is a direct comparison between
     // exactly two choices — stacking them means only one is ever visible without scrolling, which

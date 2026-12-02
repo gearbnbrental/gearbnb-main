@@ -52,7 +52,7 @@ import { useDateAwareGearKinds } from '../hooks/useGearDateStock';
 import { splitBestForLine } from '../utils/bestForLine';
 import { productNote } from '../utils/gearNote';
 import { cleanGearName } from '../utils/gearName';
-import { useBasketPromo } from '../hooks/useBasketPromo';
+import { useBasketPromo, useGearPromoState } from '../hooks/useBasketPromo';
 import ByoPromoProgress from '../components/promo/ByoPromoProgress';
 import { BarPromoNote, BarRentalFee } from '../components/promo/PromoTotals';
 import { gearCardPromoNote, gearCardPromoSaving } from '../utils/promoDisplay';
@@ -629,6 +629,7 @@ export default function PathBCatalog() {
   const { gearCatalogState, retryGearCatalog } = useCatalog();
   const { cart, totals, updateTripDetails, setByoGearQuantity, setByoAddOnQuantity } = useRental();
   const basketPromo = useBasketPromo();
+  const gearPromo = useGearPromoState();
   // Once the customer has chosen dates, stock is counted for THOSE dates (a unit rented today but
   // back before their trip is available to them), not "free right now". Same catalog otherwise, and
   // the ordinary catalog on any failure or while dates aren't chosen. See useDateAwareGearKinds.
@@ -844,6 +845,7 @@ export default function PathBCatalog() {
     // This gear's cart line for the dates being browsed (add-ons hang off it).
     const lineKey = byoLineKey(kind, browsingDates);
     const price = hasDuration ? getGearKindPrice(kind, cart.tripDetails) : null;
+    const cardPromo = gearPromo(kind.category, price);
     return {
       kind,
       quantity: gearSelections.get(key) ?? 0,
@@ -854,8 +856,8 @@ export default function PathBCatalog() {
       showExtraDayRate: selectedPreset === '72h',
       price,
       unavailableForDates: unavailableNames.has(kindDisplayName(kind)),
-      promoNote: gearCardPromoNote(basketPromo, kind.category),
-      promoSaving: gearCardPromoSaving(basketPromo, kind.category, price),
+      promoNote: gearCardPromoNote(cardPromo, kind.category),
+      promoSaving: gearCardPromoSaving(cardPromo, kind.category, price),
       alsoInCartFor: gearAlsoInCartFor.get(key) ?? [],
       // Guests can add to the cart; only checkout needs an account.
       onQuantityChange: (next) => setByoGearQuantity(kind, next),
