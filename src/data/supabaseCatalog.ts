@@ -1,3 +1,4 @@
+import { withoutEmDashes } from '../utils/emDash';
 import { supabase } from '../supabase';
 import type { RmsCatalogKit, RmsCatalogPackage } from '../utils/rmsApi';
 import type { IndividualItem, KitEdition, PackageComponent, PackageKit, PackageUpgradeKit } from '../types/gearbnb';
@@ -62,7 +63,7 @@ function resolvePackagePricing(row: PackageRow): { '48h': number; '72h': number 
 const INTERNAL_NOTE_PATTERN = /^(note|internal|todo|fixme|dev note|staff note|admin note)\s*:/i;
 
 function sanitizeDescription(description: string): string {
-  return description
+  return withoutEmDashes(description)
     .split(/(?<=[.!?])\s+/)
     .filter((sentence) => !INTERNAL_NOTE_PATTERN.test(sentence.trim()))
     .join(' ')

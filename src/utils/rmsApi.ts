@@ -1,3 +1,4 @@
+import { cleanRmsText } from './emDash';
 import { supabase } from '../supabase';
 import type { MetaBookingTracking } from './metaTracking';
 import type { VerificationDocumentKey } from '../types/gearbnb';
@@ -247,7 +248,7 @@ async function rmsFetch<T>(path: string, options: RmsFetchOptions = {}): Promise
 
   let data: unknown = null;
   try {
-    data = await response.json();
+    data = cleanRmsText(await response.json());
   } catch {
     // A non-JSON error body (e.g. a proxy's HTML error page) — fall through with data null.
   }
