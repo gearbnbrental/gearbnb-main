@@ -11,6 +11,7 @@ import { ArrowRightIcon, CampfireIcon, ChevronDownIcon, GearPlaceholderIcon } fr
 import BackLink from '../components/BackLink';
 import ColorSwitch from '../components/ColorSwitch';
 import GearDetailsDialog from '../components/GearDetailsDialog';
+import ViewDetailsLink from '../components/ViewDetailsLink';
 import PackageDetailsDialog from '../components/PackageDetailsDialog';
 import { filterPackagesByColor, packageColorOptions } from '../utils/colorFilter';
 import FilterPill from '../components/FilterPill';
@@ -412,21 +413,7 @@ function PackageCard({ kit, dateRange, selectedDuration, dateStock, color, detai
             tagline instead, when one has been written (see splitBestForLine's own doc comment for
             the exact convention) — nothing here, never a fabricated placeholder, when it hasn't. */}
         {bestFor && <p className="-mt-1 text-xs font-medium text-accent sm:-mt-2 sm:text-sm">Best {lead} {bestFor}</p>}
-        {/* Trial: opens the package's own "View Details" popup (Best For line, full description,
-            FAQ, and everything that used to show inline here). */}
-        {/* A real link to the package's own address (crawlers follow it); a click opens the
-            details over this page without reloading. */}
-        <a
-          href={packagePath(kit)}
-          onClick={(event) => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-            event.preventDefault();
-            onOpenDetails();
-          }}
-          className="self-start text-[11px] font-medium text-accent underline underline-offset-2 sm:text-xs"
-        >
-          View Details
-        </a>
+        <ViewDetailsLink kind="package" name={displayName} href={packagePath(kit)} onOpen={onOpenDetails} />
 
         <UpgradeKitOptions
           upgradeKits={upgradeKits}
@@ -782,13 +769,7 @@ function PackageAddOnCard({
         {sizeCapacityToShow(withDefaultVariant(kind)) && (
           <p className="text-[11px] text-ink-muted">Size/Capacity: {sizeCapacityToShow(withDefaultVariant(kind))}</p>
         )}
-        <button
-          type="button"
-          onClick={() => setDetailsOpen(true)}
-          className="self-start text-[11px] font-medium text-accent underline underline-offset-2"
-        >
-          View Details
-        </button>
+        <ViewDetailsLink kind="gear" name={cleanGearName(kind.name)} onOpen={() => setDetailsOpen(true)} />
 
         {/* Stacked below `lg` so the quantity control gets the full width of the details column
             instead of being squeezed beside the price; side by side once the card is a wide square tile. */}
