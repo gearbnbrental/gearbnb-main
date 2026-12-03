@@ -126,7 +126,7 @@ function SummaryCard({ variant, eyebrow, title, amount, description, exactCentav
 interface BreakdownRowProps {
   label: string;
   sublabel: string;
-  /** Null renders "—" — for a cost that isn't ₱0, just not charged by GearBnB (e.g. a customer's
+  /** Null renders "N/A": for a cost that isn't ₱0, just not charged by GearBnB (e.g. a customer's
    *  own Lalamove or Grab booking), so it's never shown as if GearBnB confirmed a ₱0.00 price for it. */
   feeAmount: number | null;
   depositAmount: number | null;
@@ -139,9 +139,9 @@ function BreakdownRow({ label, sublabel, feeAmount, depositAmount }: BreakdownRo
         <span className="font-medium text-ink">{label}</span>
         <span className="text-xs text-ink-muted">{sublabel}</span>
       </div>
-      <span className="self-start text-right text-ink">{feeAmount === null ? '—' : formatCurrency(feeAmount)}</span>
+      <span className="self-start text-right text-ink">{feeAmount === null ? 'N/A' : formatCurrency(feeAmount)}</span>
       <span className="self-start text-right text-ink-muted">
-        {depositAmount === null ? '—' : formatCurrency(depositAmount)}
+        {depositAmount === null ? 'N/A' : formatCurrency(depositAmount)}
       </span>
     </>
   );
