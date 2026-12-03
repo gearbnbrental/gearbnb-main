@@ -6,7 +6,8 @@ import { recordCampsiteLead } from '../../data/campsites';
 import type { Campsite } from '../../types/campsite';
 import type { ContactChannel } from '../../utils/campsiteContact';
 import { useProductViewOpen } from '../../utils/productView';
-import { formatPromoOffer, isPromoBookable } from '../../utils/promo';
+import { isPromoBookable } from '../../utils/promo';
+import { promoTitle } from '../../utils/promoMarketing';
 
 function CheckIcon({ className }: { className?: string }) {
   return (
@@ -20,8 +21,8 @@ function CheckIcon({ className }: { className?: string }) {
 function useRentalOfferLine(): string | null {
   const { promo, audience, nowMs } = usePromo();
   if (!promo || !audience || !isPromoBookable(promo, nowMs)) return null;
-  const offer = formatPromoOffer(promo);
-  return audience === 'everyone' ? `${offer} off GearBnB gear rentals` : `${offer} off your first GearBnB gear rental`;
+  const title = promoTitle(promo);
+  return audience === 'everyone' ? `${title} at GearBnB` : `${title} on your first GearBnB rental`;
 }
 
 /**

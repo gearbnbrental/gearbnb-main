@@ -3,7 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { usePromo } from '../../context/PromoContext';
 import { NUDGE_SNOOZE_MS, countCampsiteView, dismissNudge, nudgeDismissedAt, shouldShowCampsiteNudge } from '../../utils/campsiteContact';
-import { formatPromoOffer, isPromoBookable } from '../../utils/promo';
+import { isPromoBookable } from '../../utils/promo';
+import { promoTitle } from '../../utils/promoMarketing';
 
 /**
  * A small, dismissible card for signed-out campers who have looked at a few campsites. It never
@@ -26,7 +27,7 @@ export default function CampsiteSignInNudge({ slug }: { slug: string }) {
   if (!show) return null;
   const rentalOffer =
     promo && audience && isPromoBookable(promo, nowMs)
-      ? ` and get ${formatPromoOffer(promo)} off your ${audience === 'everyone' ? '' : 'first '}gear rental`
+      ? ` and get ${promoTitle(promo)}${audience === 'everyone' ? '' : ' on your first rental'}`
       : '';
   const close = () => {
     dismissNudge(Date.now());

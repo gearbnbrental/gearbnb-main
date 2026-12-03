@@ -5,6 +5,7 @@ import { formatCurrency } from '../utils/format';
 import { useGearPromoState } from '../hooks/useBasketPromo';
 import { formatCentavos, formatPromoOffer, pesosToCentavos } from '../utils/promo';
 import { gearCardPromoSaving } from '../utils/promoDisplay';
+import { promoTone, type PromoPage } from '../utils/promoMarketing';
 import OffBadge from './promo/OffBadge';
 import { sizeCapacityToShow, withDefaultVariant } from '../utils/gearVariants';
 import { splitBestForLine } from '../utils/bestForLine';
@@ -86,6 +87,8 @@ interface GearDetailsDialogProps {
    *  full-width button becomes "← Back to Package" (calls `onBack`) instead of "Close" — the small
    *  ✕ in the corner still fully closes everything via the ordinary `onClose`. */
   viewOnly?: { onBack: () => void; backLabel?: string };
+  /** The kind of booking this gear would go into, for its promo: on its own (Build Your Own) or on top of a package. */
+  promoPage?: PromoPage;
   /** h1 when this is the page's main subject (the gear's own address is open). */
   headingLevel?: 'h1' | 'h2';
 }
@@ -104,6 +107,7 @@ export default function GearDetailsDialog({
   onClose,
   addOnsSection,
   viewOnly,
+  promoPage = 'gear',
   headingLevel: Heading = 'h2',
 }: GearDetailsDialogProps) {
   useProductViewOpen();
@@ -135,7 +139,7 @@ export default function GearDetailsDialog({
   const faqLinkTargets = useMemo(() => buildFaqLinkTargets(gearKinds, kind), [gearKinds, kind]);
   const isSelected = quantity > 0;
   // Same promo rule as the gear cards (see gearUnitSavingCentavos), for each price tier.
-  const gearPromo = useGearPromoState();
+  const gearPromo = useGearPromoState(promoPage);
   const state48 = gearPromo(kind.category, kind.pricing['48h']);
   const state72 = gearPromo(kind.category, kind.pricing['72h']);
   const saving48 = gearCardPromoSaving(state48, kind.category, kind.pricing['48h']);
@@ -258,7 +262,7 @@ export default function GearDetailsDialog({
             <p className="text-xs font-medium uppercase tracking-wide text-ink-faint">{kind.category}</p>
             <Heading className="flex flex-wrap items-center gap-x-2 gap-y-1 font-serif text-xl font-bold text-ink sm:text-2xl">
               {cleanGearName(kind.name)}
-              {!viewOnly && badgePromo && <OffBadge offer={formatPromoOffer(badgePromo)} size="large" className="my-1" />}
+              {!viewOnly && badgePromo && <OffBadge offer={formatPromoOffer(badgePromo)} tone={promoTone(badgePromo)} size="large" className="my-1" />}
             </Heading>
             {bestFor ? (
               <p className="-mt-1 text-sm font-semibold text-accent">Best {lead} {bestFor}</p>

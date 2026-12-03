@@ -6,6 +6,7 @@ import { usePromo } from '../context/PromoContext';
 import { useRental } from '../context/RentalContext';
 import { formatCentavos, bestPackageCardPromo, formatPromoOffer, pesosToCentavos } from '../utils/promo';
 import { promoPickupAt } from '../utils/promoCart';
+import { promoTone } from '../utils/promoMarketing';
 import OffBadge from './promo/OffBadge';
 import { splitBestForLine } from '../utils/bestForLine';
 import { classifyComponent, matchComponentToGearKind } from '../utils/packageComponents';
@@ -289,7 +290,7 @@ export default function PackageDetailsDialog({
             )}
             <Heading className="flex flex-wrap items-center gap-x-2 gap-y-1 font-serif text-xl font-bold text-ink sm:text-2xl">
               {name}
-              {badgePromo && <OffBadge offer={formatPromoOffer(badgePromo)} size="large" className="my-1" />}
+              {badgePromo && <OffBadge offer={formatPromoOffer(badgePromo)} tone={promoTone(badgePromo)} size="large" className="my-1" />}
             </Heading>
             {kitMode
               ? kitMode.tagline && <p className="-mt-1 text-sm font-semibold text-accent">{kitMode.tagline}</p>

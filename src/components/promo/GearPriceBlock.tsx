@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { formatCurrency } from '../../utils/format';
 import { formatCentavos, pesosToCentavos } from '../../utils/promo';
+import type { PromoTone } from '../../utils/promoMarketing';
 import YouSaveLine from './YouSaveLine';
 import OffBadge from './OffBadge';
 
@@ -26,7 +27,7 @@ export default function GearPriceBlock({
   /** Per-unit price for the chosen duration; null before a duration is chosen. */
   price: number | null;
   quantity: number;
-  promoSaving: { centavos: number; percent: string | null } | null;
+  promoSaving: { centavos: number; percent: string | null; tone: PromoTone } | null;
   /** "15% off your order once it reaches ₱1,000" on covered gear before its discount shows. */
   promoNote?: string | null;
   /** Card-specific lines under the price (72h upsell, extra-day rate). */
@@ -45,7 +46,7 @@ export default function GearPriceBlock({
           <p className="flex flex-wrap items-baseline gap-x-1.5">
             <s className="basis-full text-[11px] font-medium text-ink-faint sm:basis-auto sm:text-sm">{formatCurrency(price)}</s>
             <span className={priceClassName}>{formatCentavos(discounted)}</span>
-            {promoSaving.percent && <OffBadge offer={promoSaving.percent} className="self-center" />}
+            {promoSaving.percent && <OffBadge offer={promoSaving.percent} tone={promoSaving.tone} className="self-center" />}
           </p>
           <YouSaveLine centavos={promoSaving.centavos} percent={null} className="text-[11px] sm:text-xs" />
         </>

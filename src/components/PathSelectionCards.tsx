@@ -1,8 +1,9 @@
 ﻿import { Link } from 'react-router-dom';
 import { ArrowRightIcon, GearPlaceholderIcon } from './icons';
 import { usePromo } from '../context/PromoContext';
-import { PROMO_COPY } from '../config/promoCopy';
-import { PACKAGES_SCOPE_KEY, formatPromoOffer, promoAudience, type VisitorPromo } from '../utils/promo';
+import type { VisitorPromo } from '../utils/promo';
+import { offersForPage } from '../utils/promoMarketing';
+import PromoRibbon from './promo/PromoRibbon';
 
 interface PathCardProps {
   to: string;
@@ -18,9 +19,8 @@ interface PathCardProps {
   /** Homepage-only: below `sm`, gives the card room to show its full text instead of the compact
    *  2-column version. Has no effect from `sm` up. */
   roomyOnMobile?: boolean;
-  /** "🎁 15% OFF FIRST RENTAL" pill on the photo while the live promo covers this path (the note,
-   *  e.g. "first rental", only for a first-time-renters promo); null = none. */
-  ribbon?: { offer: string; note: string | null } | null;
+  /** The running promo this path's photo shows ("🎁 15% OFF PACKAGES"); null = none. */
+  ribbon?: VisitorPromo | null;
   /** h2 where the cards sit right under the page's h1 (/catalog); h3 under a section's h2 (homepage). */
   headingLevel?: 'h2' | 'h3';
 }
@@ -60,15 +60,7 @@ function PathCard({ to, title, subtitle, description, cta, image, imageAlt, room
         ) : (
           <GearPlaceholderIcon className="h-12 w-12 text-ink-faint" />
         )}
-        {/* Yellow promo pill, top-left of the photo (the client's own mockup). Always one line: smaller,
-            tighter text on the narrowest phones so it still fits inside the photo there. */}
-        {ribbon && (
-          <span className="pointer-events-none absolute left-1.5 top-1.5 z-10 whitespace-nowrap rounded-full bg-[#f6c445] px-2 py-1 text-[8.5px] font-extrabold max-[359px]:px-1.5 max-[359px]:text-[7.5px] uppercase leading-tight tracking-normal text-ink shadow-md min-[400px]:left-2 min-[400px]:top-2 min-[400px]:px-2.5 min-[400px]:text-[9px] min-[400px]:tracking-wide sm:left-4 sm:top-4 sm:px-4 sm:py-1.5 sm:text-sm">
-            <span aria-hidden="true" className="mr-0.5 min-[400px]:mr-1">🎁</span>
-            {ribbon.offer}
-            {ribbon.note && ` ${ribbon.note}`}
-          </span>
-        )}
+        {ribbon && <PromoRibbon offer={ribbon} />}
       </div>
       <div className={`flex flex-1 flex-col sm:gap-2 sm:p-7 ${roomyOnMobile ? 'gap-1.5 p-3' : 'gap-1 p-2.5'}`}>
         <Heading className={`font-serif font-bold leading-snug text-ink sm:text-2xl ${roomyOnMobile ? 'text-base' : 'text-sm'}`}>{title}</Heading>
@@ -136,14 +128,8 @@ export default function PathSelectionCards({
   // Built from the running RMS promos, never hardcoded: no promo, an ended one, or a returning renter on a
   // first-time-only promo (usePromo leaves those out) shows no ribbon. Each card shows the newest promo that covers it.
   const { offers } = usePromo();
-  const ribbonFor = (covers: (scopeKey: string) => boolean) => {
-    const offer: VisitorPromo | undefined = showPromoRibbons ? offers.find((o) => o.promo.scopeKeys.some(covers)) : undefined;
-    if (!offer) return null;
-    const everyone = promoAudience(offer.promo, offer.eligibleForYou) === 'everyone';
-    return { offer: PROMO_COPY.offBadge(formatPromoOffer(offer.promo)), note: everyone ? null : PROMO_COPY.promoBannerFirstRental };
-  };
-  const packagesRibbon = ribbonFor((key) => key === PACKAGES_SCOPE_KEY);
-  const byoRibbon = ribbonFor((key) => key !== PACKAGES_SCOPE_KEY);
+  const packagesRibbon = showPromoRibbons ? (offersForPage(offers, 'packages')[0] ?? null) : null;
+  const byoRibbon = showPromoRibbons ? (offersForPage(offers, 'gear')[0] ?? null) : null;
   return (
     // grid-cols-2 at every width (not stacked below sm): this is a direct comparison between
     // exactly two choices — stacking them means only one is ever visible without scrolling, which

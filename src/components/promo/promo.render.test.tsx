@@ -3,12 +3,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { evaluateBasketPromo, type PromoLine } from '../../utils/promo';
-import { PROMO_FIXTURES } from '../../utils/promoFixtures';
+import { PROMO_FIXTURES, SPLIT_PROMOS } from '../../utils/promoFixtures';
 import type { RmsPublicPromo } from '../../utils/rmsApi';
 import BookingDiscountSummary from './BookingDiscountSummary';
 import ByoPromoProgress from './ByoPromoProgress';
+import PromoRibbon from './PromoRibbon';
 import CheckoutSavingLine from './CheckoutSavingLine';
 import { PromoTermsContent } from './PromoTerms';
+import { VoucherListContent } from './VoucherRow';
 import YouSaveLine from './YouSaveLine';
 import { BarPromoNote, BarRentalFee, PromoRentalFeeRows } from './PromoTotals';
 
@@ -34,49 +36,48 @@ const tent = (pesos: number): PromoLine => ({ scopeKey: 'TENT', unitPriceCentavo
 
 describe('Build Your Own progress bar', () => {
   it('empty cart', () => {
-    expect(text(<ByoPromoProgress state={state([])} />)).toContain('Add gear below to start unlocking your 15% first-rental discount.');
+    expect(text(<ByoPromoProgress page="gear" state={state([])} />)).toContain('Add gear below to start unlocking your 15% first-rental discount.');
   });
 
-  it('below the minimum: how much more, the fill and the count, measured on normal prices', () => {
-    const out = text(<ByoPromoProgress state={state([tent(400)])} />);
+  it('below the minimum: how much more and the count, measured on normal prices', () => {
+    const out = text(<ByoPromoProgress page="gear" state={state([tent(400)])} />);
     expect(out).toContain('Add ₱600 more to unlock your 15%.');
     expect(out).toContain('₱400 of ₱1,000 minimum');
-    expect(html(<ByoPromoProgress state={state([tent(400)])} />)).toContain('width:40%');
   });
 
   it('unlocked: the total saving', () => {
-    expect(text(<ByoPromoProgress state={state([tent(1250), { scopeKey: 'BED', unitPriceCentavos: 70000, quantity: 1 }])} />)).toContain(
+    expect(text(<ByoPromoProgress page="gear" state={state([tent(1250), { scopeKey: 'BED', unitPriceCentavos: 70000, quantity: 1 }])} />)).toContain(
       "Discount unlocked, you're saving ₱292.50 on this order.",
     );
   });
 
   it('flat promo wording comes from the promo', () => {
-    expect(text(<ByoPromoProgress state={state([tent(500)], PROMO_FIXTURES.flat)} />)).toContain('to unlock your ₱300.');
+    expect(text(<ByoPromoProgress page="gear" state={state([tent(500)], PROMO_FIXTURES.flat)} />)).toContain('to unlock your ₱300.');
   });
 
   it('outside the rental window: the covered dates, no discount', () => {
-    const out = text(<ByoPromoProgress state={state([tent(2000)], PROMO_FIXTURES.tripWindow, '2099-12-10T02:00:00.000Z')} />);
+    const out = text(<ByoPromoProgress page="gear" state={state([tent(2000)], PROMO_FIXTURES.tripWindow, '2099-12-10T02:00:00.000Z')} />);
     expect(out).toContain('This offer covers trips picked up Oct 15 to Nov 30.');
     expect(out).not.toContain('saving');
   });
 
   it('renders nothing for a returning renter or with no promo', () => {
-    expect(html(<ByoPromoProgress state={state([tent(2000)], promo, pickup, false)} />)).toBe('');
-    expect(html(<ByoPromoProgress state={{ kind: 'hidden' }} />)).toBe('');
+    expect(html(<ByoPromoProgress page="gear" state={state([tent(2000)], promo, pickup, false)} />)).toBe('');
+    expect(html(<ByoPromoProgress page="gear" state={{ kind: 'hidden' }} />)).toBe('');
   });
 
   it('offers the terms only once the minimum is reached', () => {
-    expect(text(<ByoPromoProgress state={state([tent(400)])} />)).not.toContain('See terms');
-    expect(text(<ByoPromoProgress state={state([])} />)).not.toContain('See terms');
-    expect(text(<ByoPromoProgress state={state([tent(1000)])} />)).toContain('See terms');
+    expect(text(<ByoPromoProgress page="gear" state={state([tent(400)])} />)).not.toContain('See terms');
+    expect(text(<ByoPromoProgress page="gear" state={state([])} />)).not.toContain('See terms');
+    expect(text(<ByoPromoProgress page="gear" state={state([tent(1000)])} />)).toContain('See terms');
   });
 
   it('shows a signed-out visitor the tracker with a sign-up link to claim it', () => {
-    const signedOut = html(<ByoPromoProgress state={evaluateBasketPromo(promo, undefined, [tent(400)], pickup, 0)} />);
+    const signedOut = html(<ByoPromoProgress page="gear" state={evaluateBasketPromo(promo, undefined, [tent(400)], pickup, 0)} />);
     expect(signedOut).toContain('Add ₱600 more to unlock your 15%.');
     expect(signedOut).toContain('Create a free account to claim it');
     expect(signedOut).toContain('href="/login"');
-    expect(text(<ByoPromoProgress state={state([tent(400)])} />)).not.toContain('Create a free account');
+    expect(text(<ByoPromoProgress page="gear" state={state([tent(400)])} />)).not.toContain('Create a free account');
   });
 });
 
@@ -86,7 +87,7 @@ describe('totals', () => {
     const bar = html(<BarRentalFee normalPesos={1400} state={unlocked} />);
     expect(bar).toContain('<s');
     expect(text(<BarRentalFee normalPesos={1400} state={unlocked} />)).toBe('Rental Fee ₱1,400 ₱1,190');
-    expect(text(<BarPromoNote state={unlocked} />)).toBe('First-rental discount −₱210');
+    expect(text(<BarPromoNote state={unlocked} />)).toBe('15% off packages and gear −₱210');
   });
 
   it('bar: plain fee when nothing applies', () => {
@@ -96,14 +97,14 @@ describe('totals', () => {
   it('breakdown rows: normal fee, discount, fee due', () => {
     const out = text(<PromoRentalFeeRows normalPesos={1400} state={unlocked} />);
     expect(out).toContain('Rental Fee (before discount) ₱1,400');
-    expect(out).toContain('First-rental discount −₱210');
+    expect(out).toContain('15% off packages and gear −₱210');
     expect(out).not.toContain('See terms');
     expect(out).toContain('Rental Fee Due ₱1,190');
   });
 
-  it('a promo for everyone just says "Discount"', () => {
-    const everyone = state([tent(1400)], { ...promo, firstTimeRentersOnly: false });
-    expect(text(<BarPromoNote state={everyone} />)).toBe('Discount −₱210');
+  it('names the promo, so two running at once are never mixed up', () => {
+    const gearOnly = state([tent(1400)], { ...SPLIT_PROMOS[0] });
+    expect(text(<BarPromoNote state={gearOnly} />)).toBe('5% off Build Your Own gear −₱70');
   });
 });
 
@@ -177,6 +178,38 @@ describe('You save line', () => {
     expect(text(<YouSaveLine centavos={18750} percent="15%" />)).toBe('You save ₱187.50 (15%)');
     expect(text(<YouSaveLine centavos={30000} percent={null} />)).toBe('You save ₱300');
     expect(html(<YouSaveLine centavos={0} percent="15%" />)).toBe('');
+  });
+});
+
+describe('two promos, one per way of renting', () => {
+  const [gear, packages] = SPLIT_PROMOS;
+
+  it('photo ribbons name who each is for', () => {
+    expect(text(<PromoRibbon offer={{ promo: packages, eligibleForYou: true }} />)).toContain('15% OFF packages');
+    expect(text(<PromoRibbon offer={{ promo: gear, eligibleForYou: undefined }} />)).toContain('5% OFF first rental');
+  });
+
+  it("each page's box names its own discount and what to add", () => {
+    const at = '2099-12-20T02:00:00.000Z';
+    expect(text(<ByoPromoProgress page="packages" state={state([], packages, at)} />)).toContain('Add a package below to start unlocking your 15% discount.');
+    expect(text(<ByoPromoProgress page="gear" state={state([], gear, at)} />)).toContain('Add gear below to start unlocking your 5% first-rental discount.');
+  });
+});
+
+describe('voucher list', () => {
+  const [gear, packages] = SPLIT_PROMOS;
+  it('ticks the applied voucher with its saving and gives the reason for the other', () => {
+    const out = text(
+      <VoucherListContent
+        vouchers={[
+          { promo: packages, audience: 'everyone', appliedCentavos: 48000, reason: null },
+          { promo: gear, audience: 'first-time-unconfirmed', appliedCentavos: null, reason: 'Only for Build Your Own gear.' },
+        ]}
+      />,
+    );
+    expect(out).toMatch(/15% OFF Packages Applied You save ₱480 See terms/);
+    expect(out).toContain('First rental only Only for Build Your Own gear.');
+    expect(out.match(/Applied/g)).toHaveLength(1);
   });
 });
 

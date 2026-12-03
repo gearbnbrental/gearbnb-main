@@ -1,5 +1,5 @@
 ﻿import { usePageMeta } from '../hooks/usePageMeta';
-import DepositAmount from '../components/DepositAmount';
+import BarSummary from '../components/BarSummary';
 import { PAGE_META } from '../config/pageMeta';
 import { useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -44,12 +44,13 @@ import { toRmsBrand, type RmsAvailabilityIssue, type RmsAvailabilityRequest, typ
 import { useAvailabilityCheck } from '../hooks/useAvailabilityCheck';
 import { cleanGearName } from '../utils/gearName';
 import { usePromo } from '../context/PromoContext';
-import { useBasketPromo, useGearPromoState } from '../hooks/useBasketPromo';
-import { BarPromoNote, BarRentalFee } from '../components/promo/PromoTotals';
+import { useBasketPromo, useGearPromoState, usePagePromo } from '../hooks/useBasketPromo';
 import ByoPromoProgress from '../components/promo/ByoPromoProgress';
 import OffBadge from '../components/promo/OffBadge';
 import { PROMO_COPY } from '../config/promoCopy';
-import { formatCentavos, bestPackageCardPromo, formatPromoOffer, pesosToCentavos } from '../utils/promo';
+import { formatCentavos, bestPackageCardPromo, formatPromoOffer, packageRangePromo, pesosToCentavos } from '../utils/promo';
+import { promoTone, type PromoTone } from '../utils/promoMarketing';
+import { PROMO_TONE_SOFT } from '../components/promo/promoTones';
 import { gearCardPromoNote, gearCardPromoSaving } from '../utils/promoDisplay';
 import YouSaveLine from '../components/promo/YouSaveLine';
 import GearPriceBlock from '../components/promo/GearPriceBlock';
@@ -235,12 +236,13 @@ function PackageCard({ kit, dateRange, selectedDuration, dateStock, color, detai
   // price next to the discounted one only when a pickup date is chosen and every promo condition
   // holds (see packageCardPromo), from whichever running promo gives the lowest price; otherwise at most a small neutral tag.
   const { offers, nowMs } = usePromo();
-  const cardPromo = bestPackageCardPromo(
-    offers,
-    price === null ? null : pesosToCentavos(price),
-    dateRange ? promoPickupAt(cart.tripDetails) : null,
-    nowMs,
-  );
+  const promoPickup = dateRange ? promoPickupAt(cart.tripDetails) : null;
+  const cardPromo = bestPackageCardPromo(offers, price === null ? null : pesosToCentavos(price), promoPickup, nowMs);
+  // Before a duration is picked the card shows a price range, so the discount shows on the range too.
+  const rangePromo =
+    price === null
+      ? packageRangePromo(offers, pesosToCentavos(effectivePricing['48h']), pesosToCentavos(effectivePricing['72h']), promoPickup, nowMs)
+      : null;
 
   // Real, date-scoped availability — checked against the RMS's actual inventory/assignment data,
   // never computed locally. Each card owns its own useAvailabilityCheck instance; the shared
@@ -482,7 +484,7 @@ function PackageCard({ kit, dateRange, selectedDuration, dateStock, color, detai
                 <p className="flex flex-wrap items-baseline gap-x-1.5">
                   <s className="basis-full text-xs font-medium text-ink-faint sm:basis-auto sm:text-sm">{formatCentavos(cardPromo.normalCentavos)}</s>
                   <span className="text-sm font-bold text-ink sm:text-lg">{formatCentavos(cardPromo.nowCentavos)}</span>
-                  <OffBadge offer={formatPromoOffer(cardPromo.promo)} className="self-center" />
+                  <OffBadge offer={formatPromoOffer(cardPromo.promo)} tone={promoTone(cardPromo.promo)} className="self-center" />
                 </p>
                 {/* No "(15%)" here: the "15% OFF" badge beside the price already says it. */}
                 <YouSaveLine
@@ -491,20 +493,28 @@ function PackageCard({ kit, dateRange, selectedDuration, dateStock, color, detai
                   className="text-xs sm:text-sm"
                 />
               </>
+            ) : rangePromo ? (
+              <p className="flex flex-wrap items-baseline gap-x-1.5">
+                <s className="basis-full text-xs font-medium text-ink-faint sm:text-sm">
+                  {formatCurrency(effectivePricing['48h'])}–{formatCurrency(effectivePricing['72h'])}
+                </s>
+                <span className="text-sm font-bold text-ink sm:text-lg">
+                  {formatCentavos(rangePromo.now48Centavos)}–{formatCentavos(rangePromo.now72Centavos)}
+                </span>
+                <OffBadge offer={formatPromoOffer(rangePromo.promo)} tone={promoTone(rangePromo.promo)} className="self-center" />
+              </p>
             ) : (
               <p className="text-sm font-bold text-ink sm:text-lg">
                 {price !== null ? formatCurrency(price) : `${formatCurrency(effectivePricing['48h'])}–${formatCurrency(effectivePricing['72h'])}`}
               </p>
             )}
-            {cardPromo?.kind === 'tag' && (
-              <p className="inline-flex flex-wrap self-start items-center gap-x-1.5 text-[11px] font-medium text-accent sm:text-xs">
-                {/* A rounded box (not a pill) below `sm`, so it can wrap onto two lines cleanly in a
-                    narrow phone card; the pill shape comes back once there's room. */}
-                <span className="rounded-md bg-brand-forest/10 px-1.5 py-0.5 leading-snug sm:rounded-full sm:px-2">
-                  {cardPromo.audience === 'everyone'
-                    ? PROMO_COPY.packageTagEveryone(formatPromoOffer(cardPromo.promo))
-                    : PROMO_COPY.packageTag(formatPromoOffer(cardPromo.promo))}
-                </span>
+            {/* Who the offer is for, so a discounted price is never taken for everyone's when it isn't. A rounded box
+                (not a pill) below `sm`, so it can wrap onto two lines cleanly in a narrow phone card. */}
+            {cardPromo && ((cardPromo.kind === 'tag' && !rangePromo) || cardPromo.audience !== 'everyone') && (
+              <p className={`self-start rounded-md px-1.5 py-0.5 text-[11px] font-medium leading-snug sm:rounded-full sm:px-2 sm:text-xs ${PROMO_TONE_SOFT[promoTone(cardPromo.promo)]}`}>
+                {cardPromo.audience === 'everyone'
+                  ? PROMO_COPY.packageTagEveryone(formatPromoOffer(cardPromo.promo))
+                  : PROMO_COPY.packageTag(formatPromoOffer(cardPromo.promo))}
               </p>
             )}
             {plusUpgradePrice !== null && (
@@ -708,7 +718,7 @@ function PackageAddOnCard({
   price: number | null;
   /** What one unit saves once the promo applies (same rule as Build Your Own's gear cards); the
    *  card then shows the normal price crossed off, the discounted price and "✓ You save". */
-  promoSaving: { centavos: number; percent: string | null } | null;
+  promoSaving: { centavos: number; percent: string | null; tone: PromoTone } | null;
   /** Same "<offer> off your order once it reaches <minimum>" note Build Your Own shows on covered gear. */
   promoNote: string | null;
   onQuantityChange: (next: number) => void;
@@ -809,7 +819,13 @@ function PackageAddOnCard({
         </div>
       </div>
       {detailsOpen && (
-        <GearDetailsDialog kind={withDefaultVariant(kind)} quantity={quantity} onQuantityChange={onQuantityChange} onClose={() => setDetailsOpen(false)} />
+        <GearDetailsDialog
+          kind={withDefaultVariant(kind)}
+          quantity={quantity}
+          onQuantityChange={onQuantityChange}
+          onClose={() => setDetailsOpen(false)}
+          promoPage="packages"
+        />
       )}
     </div>
   );
@@ -842,7 +858,7 @@ function PackageAddOnsSection({
   // Extras are counted for the customer's chosen dates when there are any, see useDateAwareGearKinds.
   const catalogGearKinds = useDateAwareGearKinds(stockWindow);
   const { cart, setPackageAddOnQuantity } = useRental();
-  const gearPromo = useGearPromoState();
+  const gearPromo = useGearPromoState('packages');
   const [query, setQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<string>(ALL_ADD_ON_CATEGORIES);
 
@@ -1094,6 +1110,7 @@ export default function PathACatalog() {
   // The package in the cart for the dates being browsed, if any — what the extras section attaches to.
   const kitForTheseDates = cartForDates(cart, cart.tripDetails).selectedKits[0] ?? null;
   const basketPromo = useBasketPromo();
+  const pagePromo = usePagePromo('packages');
   const [searchQuery, setSearchQuery] = useState('');
   // Free-text guest count, not a capacity dropdown — see the Group Size audit note below.
   const [guestCountInput, setGuestCountInput] = useState('');
@@ -1429,9 +1446,9 @@ export default function PathACatalog() {
           </div>
         </div>
 
-        {/* Same sticky "unlock your discount" tracker as Build Your Own. A package (and any gear
-            added on top of it) counts toward the minimum. */}
-        <ByoPromoProgress state={basketPromo} />
+        {/* Same "unlock your discount" box as Build Your Own, for the packages promo. A package (and any
+            gear added on top of it) counts toward the minimum. */}
+        <ByoPromoProgress state={pagePromo} page="packages" />
 
         {catalogState === 'loading' && (
           <div className="grid grid-cols-2 animate-pulse gap-2.5 sm:gap-4 lg:grid-cols-3" aria-busy="true" aria-label="Loading package catalog">
@@ -1555,21 +1572,16 @@ export default function PathACatalog() {
       </div>
 
       <div ref={stickyBarRef} className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-6">
-          <div className="flex flex-col">
-            <span className="text-xs font-medium uppercase tracking-wide text-ink-faint">
-              {cartItemCount} item{cartItemCount === 1 ? '' : 's'} selected
-            </span>
-            <span className="text-sm font-semibold text-ink">
-              Deposit <DepositAmount amount={totals.dueToday} />
-              <span className="mx-1.5 text-ink-faint">&bull;</span>
-              <BarRentalFee normalPesos={totals.dueBeforeStart} state={basketPromo} />
-            </span>
-            <BarPromoNote state={basketPromo} />
-          </div>
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2 sm:px-6">
+          <BarSummary
+            caption={`${cartItemCount} item${cartItemCount === 1 ? '' : 's'}`}
+            depositPesos={totals.dueToday}
+            rentalFeePesos={totals.dueBeforeStart}
+            promoState={basketPromo}
+          />
           <Link
             to="/cart"
-            className="rounded-lg bg-brand-forest px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-forest-dark"
+            className="shrink-0 rounded-lg bg-brand-forest px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-forest-dark"
           >
             Go to Cart &rarr;
           </Link>

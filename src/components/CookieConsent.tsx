@@ -10,13 +10,14 @@ import {
 /**
  * Cookie notice: Meta Pixel only loads after the visitor accepts (Data Privacy Act consent for
  * tracking cookies). A floating card: full width near the bottom on phones; on desktop on the
- * left side, just above the accessibility button so the button stays visible. "Cookie Settings"
- * shows the two cookie types with a switch for the optional one. Shown until a choice is made, and
+ * left side, just above the accessibility button so the button stays visible. One short sentence,
+ * with the details and links behind "See more". "Cookie Settings" shows the two cookie types with a switch for the optional one. Shown until a choice is made, and
  * again from the footer's "Cookie Settings" link.
  */
 export default function CookieConsent() {
   const [open, setOpen] = useState(() => readCookieConsent() === null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showMore, setShowMore] = useState(false);
   const [allowMeasurement, setAllowMeasurement] = useState(() => readCookieConsent() === 'granted');
 
   useEffect(() => {
@@ -48,15 +49,36 @@ export default function CookieConsent() {
       </h2>
 
       {!showSettings ? (
-        <p className="text-sm text-ink-muted">
-          We use cookies to improve your browsing experience, understand website traffic, and help our website work
-          smoothly. Tap Accept to allow cookies that help us measure our ads. If you then book, we also tell Meta that you sent a
-          booking request or paid (your contact details are scrambled first). Tap Decline to keep only essential cookies
-          and send Meta nothing about your booking. You can manage your preferences anytime.{' '}
-          <Link to="/privacy-policy#cookies" className="font-medium text-accent underline underline-offset-2">
-            Privacy Policy
-          </Link>
-        </p>
+        <div className="flex flex-col gap-2 text-sm text-ink-muted">
+          {/* The short line still says what accepting allows, so nobody has to open the rest to choose knowingly. */}
+          <p>
+            We use cookies to run our site and, if you accept, to measure our ads with Meta.{' '}
+            <button
+              type="button"
+              aria-expanded={showMore}
+              aria-controls="cookie-notice-more"
+              onClick={() => setShowMore((value) => !value)}
+              className="font-medium text-accent underline underline-offset-2"
+            >
+              {showMore ? 'See less' : 'See more'}
+            </button>
+          </p>
+          <div id="cookie-notice-more" hidden={!showMore}>
+            <p>
+              If you accept and then book, we also tell Meta that you sent a booking request or paid (your contact details
+              are scrambled first). If you decline, we keep only essential cookies and send Meta nothing about your booking.
+              You can change this anytime.
+            </p>
+            <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+              <button type="button" onClick={() => setShowSettings(true)} className="font-medium text-accent underline underline-offset-2">
+                Cookie Settings
+              </button>
+              <Link to="/privacy-policy#cookies" className="font-medium text-accent underline underline-offset-2">
+                Privacy Policy
+              </Link>
+            </p>
+          </div>
+        </div>
       ) : (
         <ul className="flex flex-col divide-y divide-line rounded-xl border border-line">
           <li className="flex items-center justify-between gap-3 p-3">
@@ -103,13 +125,6 @@ export default function CookieConsent() {
               className="flex-1 rounded-lg border border-line bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-surface-strong"
             >
               Decline
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowSettings(true)}
-              className="w-full whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-accent underline underline-offset-2 hover:text-brand-forest-dark sm:w-auto sm:flex-1"
-            >
-              Cookie Settings
             </button>
           </>
         ) : (

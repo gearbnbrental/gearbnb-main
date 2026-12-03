@@ -57,14 +57,20 @@ export const MULTIPLE_PROMOS: RmsPublicPromo[] = [
   { ...BASE, percentOffBasisPoints: 2000, minSpendCentavos: 0, firstTimeRentersOnly: false, scopeKeys: ['FAN', 'LIGHTS'] },
 ];
 
-export type PromoFixtureName = keyof typeof PROMO_FIXTURES | 'none' | 'multiple';
+/** One promo per way of renting: 5% off gear on a first rental, 15% off packages for everyone. */
+export const SPLIT_PROMOS: RmsPublicPromo[] = [
+  { ...BASE, percentOffBasisPoints: 500, scopeKeys: ALL_SCOPES.filter((key) => key !== PACKAGES_SCOPE_KEY) },
+  { ...BASE, firstTimeRentersOnly: false, scopeKeys: [PACKAGES_SCOPE_KEY], endsAt: '2099-12-31T15:59:59.000Z', tripEndsAt: '2100-01-10T15:59:59.000Z' },
+];
+
+export type PromoFixtureName = keyof typeof PROMO_FIXTURES | 'none' | 'multiple' | 'split';
 export type PromoEligibilityFixture = 'signedOut' | 'eligible' | 'notEligible';
 export type PromoQuoteFixture = 'ok' | 'fail' | 'rateLimited';
 
 export function promoResponseFixture(name: PromoFixtureName, eligibility: PromoEligibilityFixture): RmsPublicPromoResponse {
   if (name === 'none') return { promo: null };
-  if (name === 'multiple') {
-    const promos = MULTIPLE_PROMOS.map((p) =>
+  if (name === 'multiple' || name === 'split') {
+    const promos = (name === 'split' ? SPLIT_PROMOS : MULTIPLE_PROMOS).map((p) =>
       !p.firstTimeRentersOnly ? { ...p, eligibleForYou: true } : eligibility === 'signedOut' ? p : { ...p, eligibleForYou: eligibility === 'eligible' },
     );
     return { promo: promos[0], promos };
@@ -136,7 +142,7 @@ export function promoQuoteFixture(
   };
 }
 
-const FIXTURE_NAMES: PromoFixtureName[] = ['none', 'percent', 'flat', 'bookByOnly', 'tripWindow', 'tentsOnly', 'expired', 'multiple'];
+const FIXTURE_NAMES: PromoFixtureName[] = ['none', 'percent', 'flat', 'bookByOnly', 'tripWindow', 'tentsOnly', 'expired', 'multiple', 'split'];
 const STORAGE_KEY = 'gearbnb-dev-promo-fixture';
 
 export interface DevPromoFixture {
@@ -147,7 +153,7 @@ export interface DevPromoFixture {
 
 /**
  * `vite dev` only: preview the promo UI without a live promo. Add `?promoFixture=percent` (or flat,
- * bookByOnly, tripWindow, tentsOnly, expired, multiple, none) to any URL; optionally `&promoEligibility=eligible (default)|
+ * bookByOnly, tripWindow, tentsOnly, expired, multiple, split, none) to any URL; optionally `&promoEligibility=eligible (default)|
  * notEligible|signedOut` and `&promoQuote=ok|fail|rateLimited`. The choice sticks for the tab
  * (sessionStorage); `?promoFixture=off` turns it off. Always null in a production build.
  */

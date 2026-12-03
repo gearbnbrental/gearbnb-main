@@ -1,5 +1,5 @@
 ﻿import { usePageMeta } from '../hooks/usePageMeta';
-import DepositAmount from '../components/DepositAmount';
+import BarSummary from '../components/BarSummary';
 import { PAGE_META } from '../config/pageMeta';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -52,10 +52,10 @@ import { useDateAwareGearKinds } from '../hooks/useGearDateStock';
 import { splitBestForLine } from '../utils/bestForLine';
 import { productNote } from '../utils/gearNote';
 import { cleanGearName } from '../utils/gearName';
-import { useBasketPromo, useGearPromoState } from '../hooks/useBasketPromo';
+import { useBasketPromo, useGearPromoState, usePagePromo } from '../hooks/useBasketPromo';
 import ByoPromoProgress from '../components/promo/ByoPromoProgress';
-import { BarPromoNote, BarRentalFee } from '../components/promo/PromoTotals';
 import { gearCardPromoNote, gearCardPromoSaving } from '../utils/promoDisplay';
+import type { PromoTone } from '../utils/promoMarketing';
 import GearPriceBlock from '../components/promo/GearPriceBlock';
 import { useStickyBarRef } from '../utils/stickyBar';
 
@@ -316,7 +316,7 @@ interface GearCardProps {
   /** Once the order's discount is unlocked: what one unit of this gear saves. The card then shows
    *  the normal price crossed off, the discounted price and "✓ You save ₱X (15%)" instead of
    *  promoNote. */
-  promoSaving: { centavos: number; percent: string | null } | null;
+  promoSaving: { centavos: number; percent: string | null; tone: PromoTone } | null;
   /** The other dates this gear is already in the cart for ("Oct 22, 2026 – Oct 24, 2026"), shown as
    *  a note. It can still be added for the dates being browsed: each dates gets its own cart line,
    *  checked for availability on its own dates. */
@@ -629,7 +629,8 @@ export default function PathBCatalog() {
   const { gearCatalogState, retryGearCatalog } = useCatalog();
   const { cart, totals, updateTripDetails, setByoGearQuantity, setByoAddOnQuantity } = useRental();
   const basketPromo = useBasketPromo();
-  const gearPromo = useGearPromoState();
+  const pagePromo = usePagePromo('gear');
+  const gearPromo = useGearPromoState('gear');
   // Once the customer has chosen dates, stock is counted for THOSE dates (a unit rented today but
   // back before their trip is available to them), not "free right now". Same catalog otherwise, and
   // the ordinary catalog on any failure or while dates aren't chosen. See useDateAwareGearKinds.
@@ -1043,7 +1044,7 @@ export default function PathBCatalog() {
           </div>
         )}
 
-        <ByoPromoProgress state={basketPromo} />
+        <ByoPromoProgress state={pagePromo} page="gear" />
 
         {/* A genuine catalog failure is shown here, always at full visibility — never nested
          * inside the duration-gate's dimmed/opacity-40 wrapper below, where it would be faded
@@ -1226,37 +1227,27 @@ export default function PathBCatalog() {
       </div>
 
       <div ref={stickyBarRef} className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-6">
-          <div className="flex flex-col">
-            <span className="text-xs font-medium uppercase tracking-wide text-ink-faint">
-              {cartItemCount} item{cartItemCount === 1 ? '' : 's'} selected
-              {isUnlocked && (
-                <span className="ml-1.5 text-ink-faint">
-                  &bull; {browsingDays}-day rental
-                </span>
-              )}
-            </span>
-            <span className="text-sm font-semibold text-ink">
-              Deposit <DepositAmount amount={totals.dueToday} />
-              <span className="mx-1.5 text-ink-faint">&bull;</span>
-              <BarRentalFee normalPesos={totals.dueBeforeStart} state={basketPromo} />
-            </span>
-            <BarPromoNote state={basketPromo} />
-          </div>
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2 sm:px-6">
+          <BarSummary
+            caption={`${cartItemCount} item${cartItemCount === 1 ? '' : 's'}${isUnlocked ? ` · ${browsingDays}-day rental` : ''}`}
+            depositPesos={totals.dueToday}
+            rentalFeePesos={totals.dueBeforeStart}
+            promoState={basketPromo}
+          />
           {byoAvailability === 'error' ? (
             // A failed check is never treated as "nothing to block on" — same reasoning as
             // unavailableNames above: the RMS never actually confirmed this selection is bookable,
             // so this blocks exactly like a real unavailable result would, not like the "not yet
             // checked" null state.
             <span
-              className="cursor-not-allowed rounded-lg bg-surface-strong px-5 py-2.5 text-sm font-semibold text-ink-faint"
+              className="cursor-not-allowed rounded-lg bg-surface-strong px-3 py-2 text-center text-xs font-semibold text-ink-faint sm:px-4 sm:text-sm"
               title="We couldn't verify availability, try again above before checking out"
             >
               Couldn't check availability
             </span>
           ) : byoAvailability !== 'checking' && byoAvailability && !byoAvailability.available ? (
             <span
-              className="cursor-not-allowed rounded-lg bg-surface-strong px-5 py-2.5 text-sm font-semibold text-ink-faint"
+              className="cursor-not-allowed rounded-lg bg-surface-strong px-3 py-2 text-center text-xs font-semibold text-ink-faint sm:px-4 sm:text-sm"
               title="Adjust or remove the unavailable gear above before checking out"
             >
               Resolve unavailable gear first
@@ -1264,7 +1255,7 @@ export default function PathBCatalog() {
           ) : (
             <Link
               to="/cart"
-              className="rounded-lg bg-brand-forest px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-forest-dark"
+              className="shrink-0 rounded-lg bg-brand-forest px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-forest-dark"
             >
               Go to Cart &rarr;
             </Link>

@@ -8,6 +8,10 @@ import FaqAccordion, { type FaqItem } from '../components/FaqAccordion';
 import { HOME_FAQ } from '../config/homeFaq';
 import ImageLightbox from '../components/ImageLightbox';
 import PathSelectionCards from '../components/PathSelectionCards';
+import PromoRibbon from '../components/promo/PromoRibbon';
+import { usePromo } from '../context/PromoContext';
+import type { VisitorPromo } from '../utils/promo';
+import { offersForPage } from '../utils/promoMarketing';
 import SocialIconLink from '../components/SocialIconLink';
 import StepArrow, { STEP_GRID_GAP } from '../components/StepArrow';
 import {
@@ -110,7 +114,7 @@ function CatalogPreviewCard({ kind }: { kind: BookableGearKind }) {
  * image-and-price-only slide. The whole card stays the single click target (same navigation
  * behavior as before — every prior click landed here too), so "View details" is styled text
  * inside it rather than a second nested interactive element. */
-function BundleSlide({ kit, onSelect }: { kit: PackageKit; onSelect: () => void }) {
+function BundleSlide({ kit, offer, onSelect }: { kit: PackageKit; offer: VisitorPromo | null; onSelect: () => void }) {
   const [imageFailed, setImageFailed] = useState(false);
   const categories = useMemo(() => summarizeIncludedCategories(kit), [kit]);
   const hasUpgradeOptions = Boolean(kit.extras && kit.extras.length > 0);
@@ -134,6 +138,7 @@ function BundleSlide({ kit, onSelect }: { kit: PackageKit; onSelect: () => void 
       {/* Image shown in full, unobstructed — no dark scrim or overlaid text on top of it, since
        * the packages' own promotional artwork already carries plenty of detail worth seeing. */}
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-surface-strong">
+        {offer && !outOfStock && <PromoRibbon offer={offer} />}
         {outOfStock && (
           <span className="absolute right-2 top-2 z-10 rounded-full bg-black/80 px-3 py-1 text-xs font-semibold text-white">
             Out of Stock
@@ -188,7 +193,7 @@ function getSlideStride(track: HTMLDivElement): number {
   return first.offsetWidth + gap;
 }
 
-function BundleSlider({ kits, onSelect }: { kits: PackageKit[]; onSelect: () => void }) {
+function BundleSlider({ kits, offer, onSelect }: { kits: PackageKit[]; offer: VisitorPromo | null; onSelect: () => void }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -234,7 +239,7 @@ function BundleSlider({ kits, onSelect }: { kits: PackageKit[]; onSelect: () => 
           className="-mx-5 flex snap-x snap-mandatory gap-5 overflow-x-auto scroll-smooth px-5 pb-2 sm:-mx-6 sm:px-6 [&::-webkit-scrollbar]:hidden [scrollbar-width:none]"
         >
           {kits.map((kit) => (
-            <BundleSlide key={kit.id} kit={kit} onSelect={onSelect} />
+            <BundleSlide key={kit.id} kit={kit} offer={offer} onSelect={onSelect} />
           ))}
         </div>
 
@@ -671,6 +676,8 @@ export default function LandingPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { kits, gearKinds: catalogGearKinds, gearCatalogState, retryGearCatalog } = useCatalog();
+  const { offers } = usePromo();
+  const packagesOffer = offersForPage(offers, 'packages')[0] ?? null;
   // Every color of a multi-color kind gets its own card here (the Build Your Own page switches
   // between them with pills instead).
   const gearKinds = useMemo(() => orderGearKinds(splitKindsByColor(catalogGearKinds)), [catalogGearKinds]);
@@ -815,7 +822,7 @@ export default function LandingPage() {
               Two ways to rent, both fully covered by our verification and split-payment protections.
             </p>
           </div>
-          <PathSelectionCards roomyOnMobile />
+          <PathSelectionCards roomyOnMobile showPromoRibbons />
         </div>
       </section>
 
@@ -983,7 +990,7 @@ export default function LandingPage() {
             </p>
           </div>
 
-          <BundleSlider kits={kits} onSelect={() => navigate('/catalog/camping-packages')} />
+          <BundleSlider kits={kits} offer={packagesOffer} onSelect={() => navigate('/catalog/camping-packages')} />
 
           <button
             type="button"

@@ -15,8 +15,10 @@ import { PACKAGES_SCOPE_KEY, pesosToCentavos, scopeKeyForCategory, type PromoLin
  * "PACKAGES" line each; package extras, Build Your Own gear and BYO add-ons are each priced by
  * their own category. Legacy individual items and kit extras are never covered and are left out.
  */
-export function promoLinesForCart(cart: CartState): PromoLine[] {
-  const selected = filterCartToSelection(cart);
+export function promoLinesForCart(cart: CartState, only?: 'packages' | 'gear'): PromoLine[] {
+  const checked = filterCartToSelection(cart);
+  // A booking is a package (with its extras) or Build Your Own, never both, so a catalog page asks for its own half.
+  const selected = { ...checked, selectedKits: only === 'gear' ? [] : checked.selectedKits, byoGears: only === 'packages' ? [] : checked.byoGears };
   const trip = selected.tripDetails;
   const gearLine = (gear: { category: string; pricing: { '48h': number; '72h': number }; extraPerDayPrice: number; quantity: number }): PromoLine => ({
     scopeKey: scopeKeyForCategory(gear.category),

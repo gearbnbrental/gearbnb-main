@@ -1,6 +1,7 @@
 import { PROMO_COPY } from '../../config/promoCopy';
 import { formatCurrency } from '../../utils/format';
-import { describeTripWindow, formatCentavos, formatPromoOffer, type BasketPromoState } from '../../utils/promo';
+import { describeTripWindow, formatCentavos, type BasketPromoState } from '../../utils/promo';
+import { promoTitle } from '../../utils/promoMarketing';
 import { discountLabel, rentalFeeAfterDiscount } from '../../utils/promoDisplay';
 
 /** "Rental Fee ₱X" for the sticky totals bars, with the normal fee struck through next to the
@@ -31,7 +32,7 @@ export function BarPromoNote({ state }: { state: BasketPromoState }) {
   if (state.kind === 'below-minimum' && state.computation.coveredSubtotalCentavos > 0) {
     return (
       <span className="text-xs text-ink-muted">
-        {PROMO_COPY.belowMinimum(formatCentavos(state.computation.remainingToQualifyCentavos), formatPromoOffer(state.promo))}
+        {PROMO_COPY.belowMinimum(formatCentavos(state.computation.remainingToQualifyCentavos), promoTitle(state.promo))}
       </span>
     );
   }

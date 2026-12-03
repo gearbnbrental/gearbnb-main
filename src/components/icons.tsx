@@ -284,3 +284,17 @@ export function EyeOffIcon({ className }: { className?: string }) {
     </svg>
   );
 }
+
+/** A voucher, for the cart and checkout "Vouchers" row. */
+export function TicketIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} className={className} aria-hidden="true">
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M3.75 5.25h16.5a1 1 0 0 1 1 1v3.1a2.75 2.75 0 0 0 0 5.3v3.1a1 1 0 0 1-1 1H3.75a1 1 0 0 1-1-1v-3.1a2.75 2.75 0 0 0 0-5.3v-3.1a1 1 0 0 1 1-1Z"
+      />
+      <path strokeLinecap="round" strokeDasharray="2 2.5" d="M14.5 7v10" />
+    </svg>
+  );
+}

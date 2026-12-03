@@ -328,6 +328,23 @@ export function bestBasketState(states: readonly BasketPromoState[]): BasketProm
 }
 
 /**
+ * The promo state for a basket with several promos running: the best one for it (see bestBasketState), speaking only for
+ * promos that cover something in it. So a package outside its promo's trip dates says so, instead of staying silent
+ * because an unrelated gear promo happens to cover those dates. An empty basket considers every promo.
+ */
+export function basketPromoState(
+  offers: readonly VisitorPromo[],
+  lines: PromoLine[],
+  pickupAtIso: string | null,
+  nowMs: number,
+): BasketPromoState {
+  const covering = offers.filter(({ promo }) => lines.some((line) => isLineCovered(promo, line)));
+  return bestBasketState(
+    (covering.length > 0 ? covering : offers).map(({ promo, eligibleForYou }) => evaluateBasketPromo(promo, eligibleForYou, lines, pickupAtIso, nowMs)),
+  );
+}
+
+/**
  * The promo state one gear card should speak for. Once the basket has its promo, that's the one (a booking only ever
  * gets one). Until then, whichever saves the most on this item by itself, else the first that covers this kind of gear.
  */
@@ -397,6 +414,23 @@ export function packageCardPromo(
     normalCentavos: priceCentavos,
     nowCentavos: priceCentavos - computation.discountCentavos,
   };
+}
+
+/**
+ * The discounted 48h to 72h price range of a package card before a duration is picked: only when the SAME promo takes
+ * something off both prices, so the one badge beside the range is true for either end.
+ */
+export function packageRangePromo(
+  offers: readonly VisitorPromo[],
+  price48Centavos: number,
+  price72Centavos: number,
+  pickupAtIso: string | null,
+  nowMs: number,
+): { promo: RmsPublicPromo; now48Centavos: number; now72Centavos: number } | null {
+  const at48 = bestPackageCardPromo(offers, price48Centavos, pickupAtIso, nowMs);
+  const at72 = bestPackageCardPromo(offers, price72Centavos, pickupAtIso, nowMs);
+  if (at48?.kind !== 'discounted' || at72?.kind !== 'discounted' || at48.promo !== at72.promo) return null;
+  return { promo: at48.promo, now48Centavos: at48.nowCentavos, now72Centavos: at72.nowCentavos };
 }
 
 /** "15%" for a percent promo; null for a flat one (a flat amount has no percentage to show). */

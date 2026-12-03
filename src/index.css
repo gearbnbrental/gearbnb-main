@@ -9,6 +9,8 @@
   --color-brand-forest-dark: #264d3c;
   --color-brand-navy: #20435c;
   --color-brand-cream: #f1e3c6;
+  /* Package promos (see components/promo/promoTones.ts); gear promos are brand-forest. */
+  --color-promo-gold: #f6c445;
 
   --color-page: #faf6ec;
   --color-page-band: #faf6ec;

@@ -38,6 +38,8 @@ import { clearAvailabilityCache, requestAvailabilityCheck, useAvailabilityCheck 
 import { cleanGearName } from '../../utils/gearName';
 import { describeAvailabilityIssue } from '../../utils/availabilityIssue';
 import { useBasketPromo } from '../../hooks/useBasketPromo';
+import { usePromo } from '../../context/PromoContext';
+import VoucherRow from '../promo/VoucherRow';
 import { checkoutBlocker, datesBlocker } from '../../utils/checkoutRules';
 import { usePromoQuote } from '../../hooks/usePromoQuote';
 import { promoLinesForCart } from '../../utils/promoCart';
@@ -322,16 +324,18 @@ export default function PaymentBreakdown({ onSubmit }: PaymentBreakdownProps) {
     basketPromo.kind !== 'hidden' && !unsupportedReason ? backgroundAvailabilityRequest : null,
     promoLinesForCart(cart),
   );
-  const saving = decideCheckoutSaving(basketPromo, promoQuote, Boolean(user));
+  const { offers: promoOffers } = usePromo();
+  const saving = decideCheckoutSaving(basketPromo, promoQuote, Boolean(user), promoOffers);
   /** What the customer is shown as taken off the rental fee, and what's reported to the RMS as
    *  estimatedDiscountCentavos. Never the deposit. */
   const displayedDiscountCentavos = saving.kind === 'confirmed' || saving.kind === 'estimate' ? saving.centavos : 0;
   // The breakdown rows follow the saving above (quote first), never the browse-time math alone.
   const checkoutPromoState: BasketPromoState =
-    displayedDiscountCentavos > 0 && basketPromo.kind !== 'hidden'
+    (saving.kind === 'confirmed' || saving.kind === 'estimate') && displayedDiscountCentavos > 0 && basketPromo.kind !== 'hidden'
       ? {
           kind: 'unlocked',
-          promo: basketPromo.promo,
+          // The promo the saving is for (the RMS's choice), so its name on the row always matches its amount.
+          promo: saving.promo,
           audience: basketPromo.audience,
           computation: {
             coveredSubtotalCentavos: 0,
@@ -741,6 +745,21 @@ export default function PaymentBreakdown({ onSubmit }: PaymentBreakdownProps) {
           }
         />
       </div>
+
+      {/* Which voucher the booking got, and why not the others. The RMS's own answer once it has one. */}
+      {hasSelection && !unsupportedReason && (
+        <VoucherRow
+          confirmed={
+            saving.kind === 'confirmed' || saving.kind === 'estimate'
+              ? { promo: saving.promo, centavos: saving.centavos }
+              : promoQuote.status === 'success'
+                ? null
+                : undefined
+          }
+          checking={promoQuote.status === 'loading'}
+          className="rounded-xl border border-line px-4 py-2 sm:px-5"
+        />
+      )}
 
       {/* The saving, right under the two cards it explains — a light box, so the Rental Fee
           Total card stays the figure that stands out. */}

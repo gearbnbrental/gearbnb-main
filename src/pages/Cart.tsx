@@ -1,5 +1,5 @@
 ﻿import { useEffect, useRef, useState } from 'react';
-import DepositAmount from '../components/DepositAmount';
+import BarSummary from '../components/BarSummary';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { GearPlaceholderIcon } from '../components/icons';
 import { useAuth } from '../context/AuthContext';
@@ -25,7 +25,7 @@ import { formatCurrency, formatTripDate } from '../utils/format';
 import { cleanGearName } from '../utils/gearName';
 import { useBasketPromo } from '../hooks/useBasketPromo';
 import { checkoutBlocker, datesBlocker } from '../utils/checkoutRules';
-import { BarPromoNote, BarRentalFee } from '../components/promo/PromoTotals';
+import VoucherRow from '../components/promo/VoucherRow';
 import { useStickyBarRef } from '../utils/stickyBar';
 import { useCatalog } from '../context/useCatalog';
 import { cartEntriesSignature, createCartLinkRunner, withoutCartLinkParams, type CartLinkEffects } from '../utils/aiCartLink';
@@ -684,21 +684,23 @@ export default function Cart() {
       </div>
 
       <div ref={stickyBarRef} className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 backdrop-blur">
-        <div className="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-6">
-          <div className="flex flex-col">
-            <span className="text-xs font-medium uppercase tracking-wide text-ink-faint">
-              {hasCheckedForCheckout ? `${totalUnitCount} item${totalUnitCount === 1 ? '' : 's'} selected` : 'No items selected'}
-            </span>
+        <div className="mx-auto max-w-2xl px-4 sm:px-6">
+          <VoucherRow className="border-b border-line-soft" />
+        </div>
+        <div className="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 sm:px-6">
+          <div className="min-w-0 flex-1">
             {hasCheckedForCheckout ? (
-              <span className="text-sm font-semibold text-ink">
-                Deposit <DepositAmount amount={totals.dueToday} />
-                <span className="mx-1.5 text-ink-faint">&bull;</span>
-                <BarRentalFee normalPesos={totals.dueBeforeStart} state={basketPromo} />
-              </span>
+              <BarSummary
+                caption={`${totalUnitCount} item${totalUnitCount === 1 ? '' : 's'}`}
+                depositPesos={totals.dueToday}
+                rentalFeePesos={totals.dueBeforeStart}
+                promoState={basketPromo}
+                // The Vouchers row above already says which offer applies, and why not.
+                showNote={false}
+              />
             ) : (
-              <span className="text-sm text-ink-muted">Check at least one item above to continue.</span>
+              <span className="text-xs text-ink-muted sm:text-sm">Check at least one item above to continue.</span>
             )}
-            {hasCheckedForCheckout && <BarPromoNote state={basketPromo} />}
           </div>
           {blocker && (
             <p role="alert" className="order-first w-full rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 sm:text-sm">
@@ -722,17 +724,17 @@ export default function Cart() {
                       },
                     })
               }
-              className="rounded-lg bg-brand-forest px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-forest-dark"
+              className="shrink-0 rounded-lg bg-brand-forest px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-forest-dark"
             >
-              Proceed to Checkout &rarr;
+              <span className="hidden sm:inline">Proceed to </span>Checkout &rarr;
             </button>
           ) : (
             <button
               type="button"
               disabled
-              className="cursor-not-allowed rounded-lg bg-surface-strong px-6 py-3 text-sm font-semibold text-ink-faint"
+              className="shrink-0 cursor-not-allowed rounded-lg bg-surface-strong px-4 py-2 text-sm font-semibold text-ink-faint"
             >
-              Proceed to Checkout &rarr;
+              <span className="hidden sm:inline">Proceed to </span>Checkout &rarr;
             </button>
           )}
         </div>
