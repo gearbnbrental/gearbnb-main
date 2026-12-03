@@ -11,6 +11,7 @@ import FilterPill from '../components/FilterPill';
 import { ChevronIcon, GearPlaceholderIcon } from '../components/icons';
 import ImageLightbox from '../components/ImageLightbox';
 import GearDetailsDialog from '../components/GearDetailsDialog';
+import ViewDetailsLink from '../components/ViewDetailsLink';
 import { addOnAsGearKind } from '../utils/addOnAsKind';
 import { useCatalog } from '../context/useCatalog';
 import {
@@ -248,13 +249,7 @@ export function AddOnRow({ addOn, quantity, hasDuration, price, showUpsell, show
         {productNote(addOn) && <p className="break-words text-[11px] font-medium leading-snug text-accent sm:text-xs">{productNote(addOn)}</p>}
         {/* Reuses the same "View Details" popup a gear kind gets — see addOnAsGearKind's own doc
             comment for why an add-on has no photo/free-accessories/nested-add-ons of its own. */}
-        <button
-          type="button"
-          onClick={() => setDetailsOpen(true)}
-          className="text-[11px] font-medium text-accent underline underline-offset-2"
-        >
-          View Details
-        </button>
+        <ViewDetailsLink kind="gear" name={cleanGearName(addOn.name)} onOpen={() => setDetailsOpen(true)} />
         <p className="text-[11px] text-ink-muted sm:text-xs">
           {hasDuration && price !== null
             ? `${formatCurrency(price)} each`
@@ -453,22 +448,8 @@ function GearCard({
         {sizeCapacityToShow(kind) && (
           <p className="text-[11px] text-ink-muted sm:text-xs">Size/Capacity: {sizeCapacityToShow(kind)}</p>
         )}
-        {/* Trial: opens the new details popup (gallery, description, FAQ) — see GearDetailsDialog's
-            own doc comment. A plain text link, not styled as a button, so it reads as secondary to
-            the card's own quantity control below. */}
-        {/* A real link to the gear's own address (crawlers follow it); a click opens the details
-            over this page without reloading. */}
-        <a
-          href={gearPath(kind)}
-          onClick={(event) => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-            event.preventDefault();
-            onOpenDetails();
-          }}
-          className="self-start text-[11px] font-medium text-accent underline underline-offset-2 sm:text-xs"
-        >
-          View Details
-        </a>
+
+        <ViewDetailsLink kind="gear" name={cleanGearName(kind.name)} href={gearPath(kind)} onOpen={onOpenDetails} />
 
         {/* Stacked below `sm` so the QuantityStepper (a fixed ~136px: two h-9 buttons + a w-12
             input) gets the full width of the card instead of being squeezed beside the price —
