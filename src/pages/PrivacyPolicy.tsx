@@ -1,3 +1,4 @@
+import { GUEST_CHECKOUT } from '../config/features';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { PAGE_META } from '../config/pageMeta';
 import { Link } from 'react-router-dom';
@@ -108,6 +109,9 @@ const SECTIONS: LegalSection[] = [
         <p><Strong>Data you give us</Strong></p>
         <LegalList>
           <li><Strong>Account details.</Strong> The details you use to create and sign in to your account.</li>
+          {GUEST_CHECKOUT && (
+            <li><Strong>Guest booking details.</Strong> If you book without an account, we keep the same contact details, documents and booking records. Your browser keeps a sign-in token so you can open your booking. If you open the link we email you, your guest booking becomes an account with that email.</li>
+          )}
           <li><Strong>Google sign-in data.</Strong> If you choose to sign in with Google we receive your name, email address and profile picture from Google. See <SectionLink id="google">section&nbsp;5</SectionLink>.</li>
           <li><Strong>Facebook Login data.</Strong> If you choose to sign in with Facebook we receive your name, email address and profile picture from Facebook. See <SectionLink id="google">section&nbsp;5</SectionLink>.</li>
           <li><Strong>Contact details.</Strong> Your full name, email address, mobile number and home address.</li>

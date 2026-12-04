@@ -1,3 +1,5 @@
+// First, so it sees the address before the Supabase client cleans it up.
+import './utils/landingHash';
 import { createClient } from '@supabase/supabase-js';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;

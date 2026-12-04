@@ -1,4 +1,5 @@
-﻿import { useNavigate } from 'react-router-dom';
+﻿import type { ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 function LockIcon({ className }: { className?: string }) {
   return (
@@ -20,6 +21,8 @@ interface AuthRequiredMessageProps {
    *  route state, reusing the exact same `from` mechanism every other auth-gated action already
    *  uses (see AuthContext/Login.tsx), never a second redirect system. */
   redirectPath: string;
+  /** Anything to add under the two buttons (guest checkout). */
+  children?: ReactNode;
 }
 
 /**
@@ -33,6 +36,7 @@ interface AuthRequiredMessageProps {
 export default function AuthRequiredMessage({
   message = 'Please log in or create an account to continue.',
   redirectPath,
+  children,
 }: AuthRequiredMessageProps) {
   const navigate = useNavigate();
 
@@ -65,6 +69,7 @@ export default function AuthRequiredMessage({
           Sign Up
         </button>
       </div>
+      {children}
     </div>
   );
 }

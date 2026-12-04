@@ -1,7 +1,11 @@
 ﻿import { useEffect, useRef, useState } from 'react';
 import { FIND_MY_BOOKINGS } from '../config/bookingHelp';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import AuthRequiredMessage from '../components/AuthRequiredMessage';
+import GuestCheckoutButton from '../components/GuestCheckoutButton';
+import SaveGuestBooking from '../components/SaveGuestBooking';
+import { GUEST_CHECKOUT } from '../config/features';
+import { CHECKOUT_LOGIN_REASON } from '../config/bookingHelp';
 import BackLink from '../components/BackLink';
 import DepositProofUpload, { PaymentInstructionsSection } from '../components/checkout/DepositProofUpload';
 import DepositCountdown from '../components/checkout/DepositCountdown';
@@ -18,8 +22,11 @@ import type { RmsBookingResult } from '../utils/rmsApi';
 
 export default function Checkout() {
   const navigate = useNavigate();
-  const { user, loading: authLoading } = useAuth();
+  // An account, or a guest while guest checkout is on.
+  const { bookingUser, guest, loading: authLoading } = useAuth();
   const [submittedBooking, setSubmittedBooking] = useState<RmsBookingResult | null>(null);
+  // The email a guest booked with; null for an account.
+  const [guestEmail, setGuestEmail] = useState<string | null>(null);
   // The deposit proof was uploaded from the confirmation screen (stops the countdown).
   const [proofSent, setProofSent] = useState(false);
   // "Pay Now" on the confirmation screen scrolls down to the payment details and proof upload.
@@ -28,13 +35,13 @@ export default function Checkout() {
   // so the trip dates everything below reads are set to those, the same as the Cart page does.
   const { cart, updateTripDetails, totals } = useRental();
   const checkedDates = selectionDates(cart).dates;
-  // Meta "InitiateCheckout": once per visit to this page, when a signed-in customer arrives with something checked.
+  // Meta "InitiateCheckout": once per visit to this page, when a customer (or guest) arrives with something checked.
   const checkoutTracked = useRef(false);
   useEffect(() => {
-    if (checkoutTracked.current || authLoading || !user || submittedBooking || !checkedDates) return;
+    if (checkoutTracked.current || authLoading || !bookingUser || submittedBooking || !checkedDates) return;
     checkoutTracked.current = true;
     trackInitiateCheckout(totals.dueBeforeStart);
-  }, [authLoading, user, submittedBooking, checkedDates, totals.dueBeforeStart]);
+  }, [authLoading, bookingUser, submittedBooking, checkedDates, totals.dueBeforeStart]);
   useEffect(() => {
     if (checkedDates && !sameDates(checkedDates, cart.tripDetails)) updateTripDetails(checkedDates);
   }, [checkedDates, cart.tripDetails, updateTripDetails]);
@@ -43,12 +50,11 @@ export default function Checkout() {
   // (see rmsFetch's requireAuth default) — gated here, before the customer invests any effort in
   // trip details/verification uploads, rather than only failing silently at the final submit.
   if (authLoading) return null;
-  if (!user) {
+  if (!bookingUser) {
     return (
-      <AuthRequiredMessage
-        redirectPath="/checkout"
-        message="Please log in or create an account to continue to checkout."
-      />
+      <AuthRequiredMessage redirectPath="/checkout" message={CHECKOUT_LOGIN_REASON}>
+        {GUEST_CHECKOUT && <GuestCheckoutButton />}
+      </AuthRequiredMessage>
     );
   }
 
@@ -159,12 +165,16 @@ export default function Checkout() {
           </>
         )}
 
-        <div className="rounded-xl border border-brand-forest/30 bg-brand-forest/5 px-4 py-3 text-sm text-ink">
-          <p className="font-semibold">How to find this booking later</p>
-          <p className="mt-1 text-ink-muted">
-            {FIND_MY_BOOKINGS} You&rsquo;ll see its status, your security deposit and where to upload your proof of payment.
-          </p>
-        </div>
+        {guestEmail ? (
+          <SaveGuestBooking email={guestEmail} sendNow />
+        ) : (
+          <div className="rounded-xl border border-brand-forest/30 bg-brand-forest/5 px-4 py-3 text-sm text-ink">
+            <p className="font-semibold">How to find this booking later</p>
+            <p className="mt-1 text-ink-muted">
+              {FIND_MY_BOOKINGS} You&rsquo;ll see its status, your security deposit and where to upload your proof of payment.
+            </p>
+          </div>
+        )}
 
         <button
           type="button"
@@ -185,6 +195,20 @@ export default function Checkout() {
           same as every other back link on the site. */}
       <BackLink to="/cart" label="Back to Cart" />
 
+      {guest && (
+        <p className="mt-3 text-sm text-ink-muted">
+          You&rsquo;re booking as a guest.{' '}
+          <Link
+            to="/login"
+            state={{ from: '/checkout', mode: 'login', reason: CHECKOUT_LOGIN_REASON }}
+            className="font-medium text-accent underline underline-offset-2"
+          >
+            Log in instead
+          </Link>{' '}
+          to keep all your bookings in one place.
+        </p>
+      )}
+
       {/* One white "layer" behind the whole checkout flow — Trip Details, Verification, and
           Payment Breakdown together, not just one of them — same card treatment EventPlan.tsx
           already established (border/rounded/shadow on a `bg-surface` panel) applied to the
@@ -199,7 +223,12 @@ export default function Checkout() {
           }
         />
         <div id="payment-breakdown">
-          <PaymentBreakdown onSubmit={(result) => setSubmittedBooking(result)} />
+          <PaymentBreakdown
+            onSubmit={(result, email) => {
+              setGuestEmail(email);
+              setSubmittedBooking(result);
+            }}
+          />
         </div>
       </div>
     </div>

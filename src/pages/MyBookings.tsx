@@ -1,5 +1,8 @@
 ﻿import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import ConfirmDialog from '../components/ConfirmDialog';
+import SaveGuestBooking from '../components/SaveGuestBooking';
+import { GUEST_CHECKOUT } from '../config/features';
 import AuthRequiredMessage from '../components/AuthRequiredMessage';
 import FilterPill from '../components/FilterPill';
 import AdditionalChargeProofDialog from '../components/checkout/AdditionalChargeProofDialog';
@@ -1955,7 +1958,9 @@ function BookingCardSkeleton() {
 export default function MyBookings() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, loading: authLoading } = useAuth();
+  // `user` here is whoever booked: an account, or a guest (whose bookings this browser can open).
+  const { bookingUser: user, guest, signOut, loading: authLoading } = useAuth();
+  const [showForgetGuest, setShowForgetGuest] = useState(false);
   const [state, setState] = useState<FetchState>({ kind: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
@@ -2188,12 +2193,16 @@ export default function MyBookings() {
   }, [highlightedBookingNumber, state]);
 
   if (authLoading) return null;
-  if (!user) {
+  // A guest who hasn't booked anything has nothing to see here: offer logging in, as for anyone signed out.
+  if (!user || (guest && state.kind === 'ready' && state.bookings.length === 0)) {
     return (
-      <AuthRequiredMessage
-        redirectPath="/my-bookings"
-        message="Please log in or create an account to view your bookings."
-      />
+      <AuthRequiredMessage redirectPath="/my-bookings" message="Please log in or create an account to view your bookings.">
+        {GUEST_CHECKOUT && (
+          <p className="text-sm text-ink-muted">
+            Booked as a guest? Open the link in our &ldquo;Save your booking&rdquo; email, or use the browser you booked with.
+          </p>
+        )}
+      </AuthRequiredMessage>
     );
   }
 
@@ -2269,6 +2278,31 @@ export default function MyBookings() {
           </button>
         )}
       </div>
+
+      {guest && state.kind === 'ready' && bookings.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <SaveGuestBooking email={guest.new_email ?? ''} />
+          <button
+            type="button"
+            onClick={() => setShowForgetGuest(true)}
+            className="self-start text-xs font-medium text-ink-muted underline underline-offset-2"
+          >
+            Not your device? Remove this booking from it
+          </button>
+          <ConfirmDialog
+            open={showForgetGuest}
+            title="Remove your booking from this browser?"
+            message="Your booking stays active, but you won't be able to open it here anymore. Make sure you've opened the link in our email first, or you'll need to message us about it."
+            confirmLabel="Remove"
+            destructive
+            onCancel={() => setShowForgetGuest(false)}
+            onConfirm={async () => {
+              await signOut();
+              setShowForgetGuest(false);
+            }}
+          />
+        </div>
+      )}
 
       {/* Full-width horizontal metrics strip directly under the title — replaces the old cramped
           2x2 grid that used to live in a narrow sidebar column. */}

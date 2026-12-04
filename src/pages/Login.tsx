@@ -1,5 +1,8 @@
 ﻿import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { forgetLoginLandingHash, getLoginLandingHash } from '../utils/landingHash';
+import GuestCheckoutButton from '../components/GuestCheckoutButton';
+import { GUEST_CHECKOUT } from '../config/features';
 import { consumeOAuthReturnPath, friendlyAuthError, useAuth } from '../context/AuthContext';
 import { CheckCircleIcon } from '../components/icons';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -210,6 +213,8 @@ export default function Login() {
   // Set by AuthRequiredMessage (and any other auth-gated action) so the customer always sees why
   // they landed on this page instead of the one they wanted — never a bare, unexplained redirect.
   const authReason = locationState?.reason ?? null;
+  // Only on the way to checkout: nothing else works without an account.
+  const offerGuestCheckout = GUEST_CHECKOUT && redirectTo === '/checkout';
   const { user, needsEmailVerification, signUp, signIn, signInWithGoogle, signInWithFacebook, signOut, resendEmailConfirmation } =
     useAuth();
 
@@ -229,19 +234,25 @@ export default function Login() {
   // sign-in) falls straight through to the ordinary form/error handling below, unaffected.
   const [emailConfirmation, setEmailConfirmation] = useState<{
     isSignupRedirect: boolean;
+    /** A guest opened their "save your booking" link: the guest session is now an account with this email. */
+    isGuestSaved: boolean;
     isLinkExpiredOrInvalid: boolean;
   }>(() => {
-    if (typeof window === 'undefined') return { isSignupRedirect: false, isLinkExpiredOrInvalid: false };
-    const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    if (typeof window === 'undefined') return { isSignupRedirect: false, isGuestSaved: false, isLinkExpiredOrInvalid: false };
+    const params = new URLSearchParams((getLoginLandingHash() || window.location.hash).replace(/^#/, ''));
     const rawError = params.get('error');
     const friendlyMessage = rawError ? friendlyAuthError(params.get('error_description') ?? rawError) : null;
     return {
       isSignupRedirect: params.get('type') === 'signup',
+      isGuestSaved: GUEST_CHECKOUT && params.get('type') === 'email_change',
       isLinkExpiredOrInvalid:
         friendlyMessage === 'That link has expired. Please request a new one.' ||
         friendlyMessage === 'That link is invalid. Please request a new one.',
     };
   });
+
+  // Read above; a later visit to /login must not show it again.
+  useEffect(forgetLoginLandingHash, []);
 
   // Dismisses either of the two screens driven by `emailConfirmation` and strips the now-handled
   // hash params from the visible URL — navigating to the same `/login` route doesn't itself
@@ -249,7 +260,7 @@ export default function Login() {
   // error/type params have already done their one job of getting the customer to the right screen
   // once; nothing about them should linger in the address bar afterward.
   function dismissEmailConfirmationScreen() {
-    setEmailConfirmation({ isSignupRedirect: false, isLinkExpiredOrInvalid: false });
+    setEmailConfirmation({ isSignupRedirect: false, isGuestSaved: false, isLinkExpiredOrInvalid: false });
     if (typeof window !== 'undefined' && window.location.hash) {
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
     }
@@ -491,6 +502,15 @@ export default function Login() {
             The verification link is invalid or has expired. Please try signing in, if your email still needs
             confirming, you can request a new link from there.
           </p>
+          {GUEST_CHECKOUT && (
+            <p className="text-sm text-ink-muted">
+              Booked as a guest? Open{' '}
+              <Link to="/my-bookings" className="font-medium text-accent underline underline-offset-2">
+                My Bookings
+              </Link>{' '}
+              in the browser you booked with, and send yourself a new link.
+            </p>
+          )}
           <button
             type="button"
             onClick={dismissEmailConfirmationScreen}
@@ -639,6 +659,37 @@ export default function Login() {
             className="h-11 w-full rounded-lg bg-brand-forest px-6 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-forest-dark"
           >
             Continue to Sign In
+          </button>
+        </div>
+      </AuthPageShell>
+    );
+  }
+
+  if (user && !needsEmailVerification && emailConfirmation.isGuestSaved) {
+    return (
+      <AuthPageShell>
+        <div className="flex flex-col items-center gap-4 p-8 text-center sm:p-10">
+          <CheckCircleIcon className="h-10 w-10 text-accent" />
+          <div className="flex flex-col gap-1.5">
+            <h1 className="font-serif text-xl font-semibold text-ink">Your Booking Is Saved</h1>
+            <p className="text-sm text-ink-muted">
+              You now have a GearBnB account with <span className="break-words font-medium text-ink">{user.email}</span>. Next time, log in
+              with Google using this email, or{' '}
+              <Link to="/forgot-password" className="font-medium text-accent underline underline-offset-2">
+                set a password
+              </Link>
+              .
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              dismissEmailConfirmationScreen();
+              navigate('/my-bookings', { replace: true });
+            }}
+            className="h-11 w-full rounded-lg bg-brand-forest px-6 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-forest-dark"
+          >
+            View My Bookings
           </button>
         </div>
       </AuthPageShell>
@@ -805,6 +856,8 @@ export default function Login() {
           <FacebookIcon className="h-4.5 w-4.5" />
           {oauthSubmitting === 'facebook' ? 'Connecting…' : 'Continue with Facebook'}
         </button>
+
+        {offerGuestCheckout && <GuestCheckoutButton />}
 
         <div className="flex items-center gap-3">
           <div className="h-px flex-1 bg-line" />

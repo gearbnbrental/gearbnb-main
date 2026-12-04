@@ -3,6 +3,7 @@ import { checkoutKitCodes, chosenKitsPrice, chosenUpgradeKits, getUpgradeKitPric
 import { MY_BOOKINGS_STEPS } from '../../config/bookingHelp';
 import { useLocation, useNavigate } from 'react-router-dom';
 import ConfirmDialog from '../ConfirmDialog';
+import { isValidEmailFormat } from '../../utils/email';
 import { useAuth } from '../../context/AuthContext';
 import {
   byoGearKey,
@@ -148,13 +149,14 @@ function BreakdownRow({ label, sublabel, feeAmount, depositAmount }: BreakdownRo
 }
 
 interface PaymentBreakdownProps {
-  onSubmit?: (result: RmsBookingResult) => void;
+  /** `guestEmail`: the email a guest typed (null with an account), where their booking updates go. */
+  onSubmit?: (result: RmsBookingResult, guestEmail: string | null) => void;
 }
 
 export default function PaymentBreakdown({ onSubmit }: PaymentBreakdownProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user } = useAuth();
+  const { user, guest, bookingUser } = useAuth();
   const { cart, totals, updateVerificationDocs } = useRental();
   // Scoped to only what's checked for checkout on the Cart page — an unchecked package or BYO
   // item saved for later must never appear in the itemized breakdown or the booking submission.
@@ -183,6 +185,7 @@ export default function PaymentBreakdown({ onSubmit }: PaymentBreakdownProps) {
   const idempotencyKeyRef = useRef<string>(generateIdempotencyKey());
 
   const isDelivery = tripDetails.fulfillmentType === 'delivery';
+  const guestEmail = guest ? verificationDocs.email.trim() : null;
 
   const hasPackage = selectedKits.length > 0;
   const hasByoGear = byoGears.length > 0;
@@ -420,7 +423,7 @@ export default function PaymentBreakdown({ onSubmit }: PaymentBreakdownProps) {
     if (!hasSelection) return;
     setSubmitError(null);
 
-    if (!user) {
+    if (!bookingUser) {
       navigate('/login', {
         state: {
           from: location.pathname,
@@ -457,6 +460,10 @@ export default function PaymentBreakdown({ onSubmit }: PaymentBreakdownProps) {
           ? 'Please complete the Identity Verification section above, all documents, contact details, Terms & Conditions acceptance, and BYO Rental Agreement acceptance are required.'
           : 'Please complete the Identity Verification section above, all documents, contact details, and Terms & Conditions acceptance are required.',
       );
+      return;
+    }
+    if (guest && !isValidEmailFormat(verificationDocs.email)) {
+      setSubmitError('Please enter a valid email address in Contact Information. Your booking updates go there.');
       return;
     }
     // Defensive: a kit can only reach the cart while in stock, but stock status can change
@@ -644,7 +651,8 @@ export default function PaymentBreakdown({ onSubmit }: PaymentBreakdownProps) {
       const result = await submitBookingToRms(
         {
           ...(metaTracking ? { meta: metaTracking } : {}),
-          contact: { fullName: verificationDocs.fullName, phone: verificationDocs.phone },
+          // A guest has no account email, so the RMS takes the one they typed. With an account it always uses the account's.
+          contact: { fullName: verificationDocs.fullName, phone: verificationDocs.phone, ...(guestEmail ? { email: guestEmail } : {}) },
           booking,
           // Each slot is an upload, or a request to reuse the customer's saved document (the RMS checks it again).
           verificationDocuments: buildVerificationPayload(verificationDocs.documents, REQUIRED_VERIFICATION_DOCUMENTS),
@@ -660,7 +668,7 @@ export default function PaymentBreakdown({ onSubmit }: PaymentBreakdownProps) {
         // tracking only
       }
       setShowSubmitConfirm(false);
-      onSubmit?.(result);
+      onSubmit?.(result, guestEmail);
       if (import.meta.env.DEV) {
         const tFinalUiState = performance.now();
         console.log(
@@ -1093,7 +1101,7 @@ export default function PaymentBreakdown({ onSubmit }: PaymentBreakdownProps) {
       <ConfirmDialog
         open={showSubmitConfirm}
         title="Submit this booking request?"
-        message="This creates a real booking request with GearBnB. You won't be able to edit your selections here once it's submitted. If you need to make any changes after that, just let us know on Messenger or at +63 976 595 2432."
+        message={`${guestEmail ? `Your booking updates will go to ${guestEmail}. Please make sure it's correct. ` : ''}This creates a real booking request with GearBnB. You won't be able to edit your selections here once it's submitted. If you need to make any changes after that, just let us know on Messenger or at +63 976 595 2432.`}
         confirmLabel="Submit Booking Request"
         onCancel={() => setShowSubmitConfirm(false)}
         onConfirm={performSubmit}

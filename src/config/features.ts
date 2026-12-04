@@ -14,3 +14,14 @@ const env = (import.meta as { env?: { DEV?: boolean; VITE_CAMPSITE_SAMPLES?: str
 const DEV_PREVIEW = env?.DEV === true && env?.VITE_CAMPSITE_SAMPLES === '1';
 
 export const CAMPSITES_COMING_SOON = !LAUNCHED && !DEV_PREVIEW;
+
+/**
+ * Guest checkout: booking without an account. Logging in stays the main choice; "Continue as a guest" is offered under it,
+ * only on the way to checkout. Live since 2026-12-04. It needs the RMS to accept guest bookings, and "Allow anonymous
+ * sign-ins" and "Allow manual linking" switched on in Supabase. If either ever goes off, set this to false and upload
+ * again. A local dev server with VITE_GUEST_CHECKOUT=1 shows it even while this is false.
+ */
+const GUEST_CHECKOUT_LIVE = true;
+const GUEST_DEV_PREVIEW = env?.DEV === true && (env as { VITE_GUEST_CHECKOUT?: string }).VITE_GUEST_CHECKOUT === '1';
+
+export const GUEST_CHECKOUT = GUEST_CHECKOUT_LIVE || GUEST_DEV_PREVIEW;

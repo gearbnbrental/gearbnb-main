@@ -1,5 +1,6 @@
 import type { Session, User } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { GUEST_CHECKOUT } from '../config/features';
 import { supabase } from '../supabase';
 import { isAllowedRegistrationEmail, REGISTRATION_EMAIL_ERROR } from '../utils/email';
 import { newOAuthRegistration, trackCompleteRegistration } from '../utils/metaTracking';
@@ -11,7 +12,17 @@ interface AuthResult {
 }
 
 interface AuthContextValue {
+  /** The signed-in account. Always null for a guest, so everything that needs an account keeps asking for one. */
   user: User | null;
+  /** A guest checkout session (Supabase anonymous sign-in): no email or password, only this browser holds it. */
+  guest: User | null;
+  /** Whoever is booking: the account, or else the guest. Only for what a guest may do too: checkout, the uploads that
+   *  go with a booking, and My Bookings. */
+  bookingUser: User | null;
+  /** Starts a guest session (or keeps the current one). Never replaces a signed-in account. */
+  startGuestSession: () => Promise<AuthResult>;
+  /** Emails the guest a link that turns this same session into an account with that email, bookings included. */
+  sendGuestSaveLink: (email: string) => Promise<AuthResult>;
   /** First name from metadata, falling back to the email's local part, then "Account". */
   displayName: string;
   loading: boolean;
@@ -288,6 +299,34 @@ export function friendlyAuthError(message: string): string {
   return message;
 }
 
+/**
+ * A guest session is a real Supabase session without an email, so it's kept apart from accounts here, once: the rest of
+ * the site sees a guest as signed out. Ignored altogether while guest checkout is off.
+ */
+export function splitSessionUser(sessionUser: User | null, guestCheckout: boolean = GUEST_CHECKOUT): { user: User | null; guest: User | null } {
+  if (!sessionUser?.is_anonymous) return { user: sessionUser, guest: null };
+  return { user: null, guest: guestCheckout ? sessionUser : null };
+}
+
+/** Why a guest session could not start, with the way forward (an account always works). */
+export function guestSessionError(message: string): string {
+  return /rate limit|too many/i.test(message)
+    ? 'Too many guest checkouts from this connection. Please try again later, or log in to continue.'
+    : "We couldn't start guest checkout right now. Please try again, or log in to continue.";
+}
+
+/** Why the "save your booking" link was not sent. Never says outright that an email already has an account. */
+export function guestSaveLinkError(message: string): string {
+  const wait = message.match(/after (\d+) seconds?/i);
+  if (wait) return `Please wait ${wait[1]} second${wait[1] === '1' ? '' : 's'} before asking for another link.`;
+  if (/rate limit|too many/i.test(message)) return 'Too many emails were requested. Please wait a few minutes and try again.';
+  if (/invalid format|validate email|invalid email|email address .* is invalid/i.test(message)) return 'Enter a valid email address.';
+  if (/already (been )?registered|already exists/i.test(message)) {
+    return "We couldn't send the link to this email. If you already have a GearBnB account with it, message us your booking number and we'll help you find it there.";
+  }
+  return "We couldn't send the link right now. Please try again in a moment.";
+}
+
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 /** Reports a just-created Google or Facebook account to Meta, once per account per browser tab. Never throws. */
@@ -445,7 +484,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const user = session?.user ?? null;
+  const { user, guest } = splitSessionUser(session?.user ?? null);
   const needsEmailVerification = Boolean(user && !user.email_confirmed_at);
 
   async function signUp(email: string, password: string, fullName: string, phone: string): Promise<AuthResult> {
@@ -514,6 +553,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     if (error) return { error: friendlyAuthError(error.message) };
     return { error: null };
+  }
+
+  async function startGuestSession(): Promise<AuthResult> {
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (data.session) {
+        // Already there (a guest coming back, or a startup check that timed out): use it, never replace it.
+        setSession(data.session);
+        return { error: null };
+      }
+      const { error } = await supabase.auth.signInAnonymously();
+      return { error: error ? guestSessionError(error.message) : null };
+    } catch {
+      return { error: guestSessionError('') };
+    }
+  }
+
+  async function sendGuestSaveLink(email: string): Promise<AuthResult> {
+    try {
+      // Same customer-origin and /login rule as every other auth email (see signUp).
+      const { error } = await supabase.auth.updateUser({ email: email.trim() }, { emailRedirectTo: `${resolveCustomerOrigin()}/login` });
+      return { error: error ? guestSaveLinkError(error.message) : null };
+    } catch {
+      return { error: guestSaveLinkError('') };
+    }
   }
 
   async function signInWithGoogle(redirectPath = '/'): Promise<AuthResult> {
@@ -650,6 +714,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
+      guest,
+      bookingUser: user ?? guest,
+      startGuestSession,
+      sendGuestSaveLink,
       displayName: getDisplayName(user),
       loading,
       needsEmailVerification,
@@ -665,7 +733,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       updateProfile,
       changePassword,
     }),
-    [user, loading, needsEmailVerification, passwordRecoveryActive, changePassword],
+    [user, guest, loading, needsEmailVerification, passwordRecoveryActive, changePassword],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

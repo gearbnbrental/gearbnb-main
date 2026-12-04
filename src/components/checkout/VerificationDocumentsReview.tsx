@@ -78,7 +78,8 @@ interface DocumentReviewRowProps {
  * resubmission that can no longer lead anywhere. REJECTED deliberately gets no action here: the
  * RMS has no customer resubmission path for it. */
 function DocumentReviewRow({ bookingId, title, document, onResubmitted, readOnly }: DocumentReviewRowProps) {
-  const { user } = useAuth();
+  // A guest's uploads go with their booking too (their own folder, like an account's).
+  const { bookingUser: user } = useAuth();
   const slot = DOCUMENT_SLOTS.find((s) => VERIFICATION_KIND_MAP[s.key] === document.kind);
 
   const [file, setFile] = useState<File | null>(null);

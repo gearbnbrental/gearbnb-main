@@ -199,7 +199,8 @@ export default function AdditionalChargeProofDialog({
   onClose,
   onProofSubmitted,
 }: AdditionalChargeProofDialogProps) {
-  const { user } = useAuth();
+  // A guest's uploads go with their booking too (their own folder, like an account's).
+  const { bookingUser: user } = useAuth();
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
