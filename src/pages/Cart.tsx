@@ -2,6 +2,7 @@
 import BarSummary from '../components/BarSummary';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { GearPlaceholderIcon } from '../components/icons';
+import { CHECKOUT_LOGIN_REASON } from '../config/bookingHelp';
 import { useAuth } from '../context/AuthContext';
 import {
   byoGearKey,
@@ -220,7 +221,8 @@ export default function Cart() {
   // Lets the floating corner buttons sit just above this page's sticky bar, whatever its height.
   const stickyBarRef = useStickyBarRef();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  // An account, or a guest who already chose guest checkout.
+  const { bookingUser } = useAuth();
   const {
     cart,
     removeKit,
@@ -714,13 +716,13 @@ export default function Cart() {
             <button
               type="button"
               onClick={() =>
-                user
+                bookingUser
                   ? navigate('/checkout')
                   : navigate('/login', {
                       state: {
                         from: '/checkout',
                         mode: 'login',
-                        reason: 'Please log in or create an account to continue to checkout.',
+                        reason: CHECKOUT_LOGIN_REASON,
                       },
                     })
               }

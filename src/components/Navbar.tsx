@@ -43,7 +43,7 @@ function XMarkIcon({ className }: { className?: string }) {
  * menu is where they look first. Catalog/Packages/Build Your Own are rendered separately below
  * (an expandable group, not a flat link) since mobile needs its own non-hover way into the same
  * two catalog routes the desktop dropdown offers. */
-function mobileNavLinks(signedIn: boolean) {
+function mobileNavLinks(hasBookings: boolean) {
   return [
     { to: '/', label: 'Home' },
     { to: '/about-us', label: 'About Us' },
@@ -51,14 +51,14 @@ function mobileNavLinks(signedIn: boolean) {
     { to: '/catalog/camping-gear-sale', label: 'Camping Gear for Sale' },
     { to: '/campsites', label: 'Find A Campsite' },
     { to: '/plan-an-event', label: 'Plan An Event' },
-    // Also in the account menu; repeated here because the phone menu is where people look first.
-    ...(signedIn ? [{ to: '/my-bookings', label: 'My Bookings' }] : []),
+    // Also in the account menu (guests have no account menu, so this is their only link to it); repeated here because the phone menu is where people look first.
+    ...(hasBookings ? [{ to: '/my-bookings', label: 'My Bookings' }] : []),
   ];
 }
 
 export default function Navbar() {
   const { cart } = useRental();
-  const { user, displayName, signOut } = useAuth();
+  const { user, guest, displayName, signOut } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const cartItemCount = cart.selectedKits.length + cart.selectedItems.length + cart.byoGears.length;
@@ -416,7 +416,7 @@ export default function Navbar() {
                 </div>
               )}
 
-              {mobileNavLinks(Boolean(user))
+              {mobileNavLinks(Boolean(user ?? guest))
                 .filter((link) => link.to !== '/' && link.to !== '/about-us')
                 .map((link) => (
                   <Link

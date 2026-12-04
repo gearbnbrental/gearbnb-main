@@ -1,4 +1,5 @@
-﻿import {
+﻿import { isValidEmailFormat } from '../../utils/email';
+import {
   useEffect,
   useRef,
   useState,
@@ -202,6 +203,8 @@ function InfoCircleIcon({ className }: { className?: string }) {
 }
 
 interface TextFieldProps {
+  /** A short note under the field. */
+  hint?: string;
   label: string;
   type?: string;
   value: string;
@@ -223,7 +226,7 @@ function RequiredMark() {
   );
 }
 
-function TextField({ label, type = 'text', value, placeholder, autoComplete, onChange }: TextFieldProps) {
+function TextField({ label, type = 'text', value, placeholder, autoComplete, hint, onChange }: TextFieldProps) {
   return (
     <label className="flex flex-col gap-1.5">
       <span className="text-sm font-medium text-ink">
@@ -239,6 +242,7 @@ function TextField({ label, type = 'text', value, placeholder, autoComplete, onC
         onChange={(e) => onChange(e.target.value)}
         className="rounded-lg border border-line px-3 py-2.5 text-sm text-ink shadow-sm outline-none transition-colors focus:border-brand-forest focus:ring-2 focus:ring-brand-forest/20"
       />
+      {hint && <span className="text-xs text-ink-muted">{hint}</span>}
     </label>
   );
 }
@@ -449,7 +453,8 @@ interface VerificationUploadProps {
 }
 
 export default function VerificationUpload({ onSubmit }: VerificationUploadProps) {
-  const { user } = useAuth();
+  // `user` (an account) for saved details and documents, `bookingUser` (an account or a guest) for uploads.
+  const { user, guest, bookingUser } = useAuth();
   const { cart, updateVerificationDocs } = useRental();
   const { verificationDocs } = cart;
   // Scoped to only what's checked for checkout, same as PaymentBreakdown's own isByoOnly — an
@@ -571,7 +576,7 @@ export default function VerificationUpload({ onSubmit }: VerificationUploadProps
       setFileErrors((prev) => ({ ...prev, [key]: 'File must be smaller than 8MB.' }));
       return;
     }
-    if (!user) {
+    if (!bookingUser) {
       setFileErrors((prev) => ({ ...prev, [key]: 'Please log in before uploading verification documents.' }));
       return;
     }
@@ -594,7 +599,7 @@ export default function VerificationUpload({ onSubmit }: VerificationUploadProps
     setDocumentSlot(key, { name: file.name, size: file.size, type: file.type, storagePath: null });
 
     const generation = ++uploadGenerationRef.current[key];
-    const path = `${user.id}/${VERIFICATION_KIND_MAP[key]}-${Date.now()}-${sanitizeFileName(file.name)}`;
+    const path = `${bookingUser.id}/${VERIFICATION_KIND_MAP[key]}-${Date.now()}-${sanitizeFileName(file.name)}`;
 
     // A session that went stale while this page sat idle would otherwise fail this upload
     // silently (a per-slot "Upload failed" the customer may not notice) and leave Save
@@ -693,7 +698,9 @@ export default function VerificationUpload({ onSubmit }: VerificationUploadProps
   const savedInUseCount = DOCUMENT_SLOTS.filter((slot) => verificationDocs.documents[slot.key]?.savedDocument).length;
   const anyUploadInProgress = REQUIRED_VERIFICATION_DOCUMENTS.some((key) => uploading[key]);
   const contactInfoComplete = Boolean(
-    verificationDocs.fullName.trim() && verificationDocs.phone.trim() && verificationDocs.email.trim(),
+    verificationDocs.fullName.trim() &&
+      verificationDocs.phone.trim() &&
+      (guest ? isValidEmailFormat(verificationDocs.email) : verificationDocs.email.trim()),
   );
   const agreementsAccepted = isByoBooking ? verificationDocs.byoAgreementAccepted : verificationDocs.termsAccepted;
   const canSubmit = allDocumentsUploaded && !anyUploadInProgress && contactInfoComplete && agreementsAccepted;
@@ -747,6 +754,7 @@ export default function VerificationUpload({ onSubmit }: VerificationUploadProps
             value={verificationDocs.email}
             placeholder="you@example.com"
             autoComplete="email"
+            hint={guest ? 'Please double-check it. Your booking updates go here.' : undefined}
             onChange={(value) => handleContactChange('email', value)}
           />
         </div>
